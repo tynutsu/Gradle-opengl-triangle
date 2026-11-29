@@ -1,5 +1,7 @@
 package renderEngine;
 
+import java.util.Map;
+
 import static constants.AttributeList.POSITIONS;
 import static org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT;
 import static org.lwjgl.opengl.GL11.GL_TRIANGLES;
@@ -29,6 +31,11 @@ public class Renderer {
     // the first draw, so headless tests that never draw (and never
     // create a GL context) are unaffected, and it is deleted by
     // cleanUp(), called by Main before the window is destroyed.
+    //
+    // The vertex shader is GLSL 150, so it cannot use
+    // layout(location = 0) - that needs GLSL 330. The "position"
+    // attribute is instead bound to location POSITIONS (0) in code,
+    // via glBindAttribLocation before linking (see ShaderProgram).
     private static final String TRIANGLE_SHADER = "triangle";
     private static final String VERTEX_SHADER_PATH = "/shaders/triangle.vert";
     private static final String FRAGMENT_SHADER_PATH = "/shaders/triangle.frag";
@@ -39,7 +46,8 @@ public class Renderer {
     }
 
     public static void draw(Model model) {
-        ShaderManager.getProgram(TRIANGLE_SHADER, VERTEX_SHADER_PATH, FRAGMENT_SHADER_PATH).use();
+        ShaderManager.getProgram(TRIANGLE_SHADER, VERTEX_SHADER_PATH, FRAGMENT_SHADER_PATH,
+                Map.of("position", POSITIONS)).use();
         glBindVertexArray(model.getVao());
         glEnableVertexAttribArray(POSITIONS);
         glDrawArrays(GL_TRIANGLES, 0, model.getTotalVertices());

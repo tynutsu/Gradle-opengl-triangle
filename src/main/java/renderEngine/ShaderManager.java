@@ -50,11 +50,19 @@ public class ShaderManager {
      * compiling it from the given shader files on first use. Must be
      * called after the GL context exists (i.e. after
      * {@code RenderManager.createDisplay()}).
+     *
+     * @param attributeLocations vertex attribute name to location,
+     *                           bound with glBindAttribLocation before
+     *                           linking - the GLSL 150 / OpenGL 3.2
+     *                           replacement for layout(location = ...)
+     *                           in the vertex shader
      */
-    public static ShaderProgram getProgram(String name, String vertexShaderPath, String fragmentShaderPath) {
+    public static ShaderProgram getProgram(String name, String vertexShaderPath,
+                                           String fragmentShaderPath,
+                                           Map<String, Integer> attributeLocations) {
         ShaderProgram program = programs.get(name);
         if (program == null) {
-            program = new ShaderProgram(vertexShaderPath, fragmentShaderPath);
+            program = new ShaderProgram(vertexShaderPath, fragmentShaderPath, attributeLocations);
             programs.put(name, program);
         }
         return program;

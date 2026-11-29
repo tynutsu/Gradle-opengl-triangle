@@ -3,12 +3,14 @@ package renderEngine;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.lwjgl.opengl.GL20.GL_COMPILE_STATUS;
 import static org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER;
 import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
 import static org.lwjgl.opengl.GL20.GL_VERTEX_SHADER;
 import static org.lwjgl.opengl.GL20.glAttachShader;
+import static org.lwjgl.opengl.GL20.glBindAttribLocation;
 import static org.lwjgl.opengl.GL20.glCompileShader;
 import static org.lwjgl.opengl.GL20.glCreateProgram;
 import static org.lwjgl.opengl.GL20.glCreateShader;
@@ -37,6 +39,16 @@ import static org.lwjgl.opengl.GL20.glUseProgram;
  * {@code src/main/resources/shaders/triangle.frag}. This constructor
  * takes their classpath paths and loads them with
  * {@code getResourceAsStream}, failing clearly if a file is missing.</p>
+ *
+ * <p>Attribute locations: the shaders are GLSL 150, matching the
+ * OpenGL 3.2 core context. Explicit attribute locations
+ * ({@code layout(location = 0)}) need GLSL 330 / OpenGL 3.3, so they
+ * cannot be used here - the driver rejects them with "shader input
+ * explicit location requires GL_ARB_explicit_attrib_location
+ * extension or GLSL 3.30". Instead the vertex shader declares a
+ * plain {@code in vec3 position;} and the location is bound in code
+ * with {@code glBindAttribLocation}, before linking, from the
+ * {@code attributeLocations} map passed to the constructor.</p>
  */
 public class ShaderProgram {
 
@@ -47,13 +59,23 @@ public class ShaderProgram {
      *                           e.g. "/shaders/triangle.vert"
      * @param fragmentShaderPath classpath path of the fragment shader,
      *                           e.g. "/shaders/triangle.frag"
+     * @param attributeLocations vertex attribute name to location,
+     *                           e.g. {"position": 0}; bound with
+     *                           glBindAttribLocation before linking
      */
-    public ShaderProgram(String vertexShaderPath, String fragmentShaderPath) {
+    public ShaderProgram(String vertexShaderPath, String fragmentShaderPath,
+                         Map<String, Integer> attributeLocations) {
         int vertexShader = compileShader(GL_VERTEX_SHADER, loadSource(vertexShaderPath));
         int fragmentShader = compileShader(GL_FRAGMENT_SHADER, loadSource(fragmentShaderPath));
         programId = glCreateProgram();
         glAttachShader(programId, vertexShader);
         glAttachShader(programId, fragmentShader);
+        // Must happen before glLinkProgram: this is the GLSL 150 /
+        // OpenGL 3.2 replacement for layout(location = ...) in the
+        // vertex shader, which needs GLSL 330.
+        for (Map.Entry<String, Integer> binding : attributeLocations.entrySet()) {
+            glBindAttribLocation(programId, binding.getValue(), binding.getKey());
+        }
         glLinkProgram(programId);
         if (glGetProgrami(programId, GL_LINK_STATUS) == 0) {
             throw new IllegalStateException(
