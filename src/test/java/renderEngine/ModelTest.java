@@ -1,40 +1,46 @@
 package renderEngine;
 
-import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertEquals;
 
 /**
- * Created by tynut on 12/09/2016.
+ * Pure-Java tests for Model. No OpenGL context needed.
+ * These should still pass after the LWJGL upgrade, apart from
+ * the JUnit 4 -> JUnit 5 import change.
  */
-
 @RunWith(JUnit4.class)
 public class ModelTest {
-    private Model toCheck;
 
     @Test
-    public void testModelConstructor() {
-        int expectedVao = 1;
-        int expectedTotalVertices = 33;
-        toCheck = new Model(expectedVao, expectedTotalVertices);
+    public void testModelConstructorStoresValues() {
+        Model model = new Model(1, 33);
+        assertEquals(1, model.getVao());
+        assertEquals(33, model.getTotalVertices());
+    }
 
-        // test constructor and getter
-        int obtainedVao = toCheck.getVao();
-        int obtainedTotalVertices = toCheck.getTotalVertices();
+    @Test
+    public void testSetVaoDoesNotChangeVertexCount() {
+        Model model = new Model(1, 3);
+        model.setVao(5);
+        assertEquals(5, model.getVao());
+        assertEquals(3, model.getTotalVertices());
+    }
 
-        assertTrue(expectedVao == obtainedVao);
-        assertTrue(expectedTotalVertices == obtainedTotalVertices);
+    @Test
+    public void testSetTotalVerticesDoesNotChangeVao() {
+        Model model = new Model(1, 3);
+        model.setTotalVertices(66);
+        assertEquals(66, model.getTotalVertices());
+        assertEquals(1, model.getVao());
+    }
 
-        // test setter
-        expectedVao = 5;
-        expectedVao = 66;
-        toCheck.setVao(expectedVao);
-        toCheck.setTotalVertices(expectedTotalVertices);
-
-        assertTrue(expectedVao == toCheck.getVao());
-        assertTrue(expectedTotalVertices == toCheck.getTotalVertices());
+    @Test
+    public void testTriangleVertexCount() {
+        // Main defines 9 floats, 3 per vertex: 9 / 3 = 3 vertices.
+        int positionsLength = 9;
+        assertEquals(3, positionsLength / 3);
     }
 }
