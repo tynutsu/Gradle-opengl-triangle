@@ -22,21 +22,14 @@ public class Renderer {
 
     // OpenGL 3.2 core profile has no default shader: without a program
     // glDrawArrays draws nothing. This minimal program paints the
-    // triangle white. It is created lazily on the first draw, so
-    // headless tests that never draw (and never create a GL context)
-    // are unaffected, and it is deleted by cleanUp().
-    private static final String VERTEX_SHADER =
-            "#version 150 core\n"
-            + "layout(location = 0) in vec3 position;\n"
-            + "void main() {\n"
-            + "    gl_Position = vec4(position, 1.0);\n"
-            + "}\n";
-    private static final String FRAGMENT_SHADER =
-            "#version 150 core\n"
-            + "out vec4 fragColor;\n"
-            + "void main() {\n"
-            + "    fragColor = vec4(1.0, 1.0, 1.0, 1.0);\n"
-            + "}\n";
+    // triangle white. The GLSL lives in files under
+    // src/main/resources/shaders/ - only the classpath paths are here,
+    // no shader source is hardcoded in Java. The program is created
+    // lazily on the first draw, so headless tests that never draw (and
+    // never create a GL context) are unaffected, and it is deleted
+    // by cleanUp().
+    private static final String VERTEX_SHADER_PATH = "/shaders/triangle.vert";
+    private static final String FRAGMENT_SHADER_PATH = "/shaders/triangle.frag";
 
     private static ShaderProgram shader;
 
@@ -47,7 +40,7 @@ public class Renderer {
 
     public static void draw(Model model) {
         if (shader == null) {
-            shader = new ShaderProgram(VERTEX_SHADER, FRAGMENT_SHADER);
+            shader = new ShaderProgram(VERTEX_SHADER_PATH, FRAGMENT_SHADER_PATH);
         }
         shader.use();
         glBindVertexArray(model.getVao());

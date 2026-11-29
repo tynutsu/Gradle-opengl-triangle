@@ -1,5 +1,9 @@
 package renderEngine;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
 import static org.lwjgl.opengl.GL20.GL_COMPILE_STATUS;
 import static org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER;
 import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
@@ -27,14 +31,26 @@ import static org.lwjgl.opengl.GL20.glUseProgram;
  * vertex position straight through and paints every fragment white,
  * which is all this triangle app needs. The triangle's colour is
  * therefore white (255, 255, 255), never the clear colour.</p>
+ *
+ * <p>The GLSL source lives in files, not in Java strings:
+ * {@code src/main/resources/shaders/triangle.vert} and
+ * {@code src/main/resources/shaders/triangle.frag}. This constructor
+ * takes their classpath paths and loads them with
+ * {@code getResourceAsStream}, failing clearly if a file is missing.</p>
  */
 public class ShaderProgram {
 
     private final int programId;
 
-    public ShaderProgram(String vertexSource, String fragmentSource) {
-        int vertexShader = compileShader(GL_VERTEX_SHADER, vertexSource);
-        int fragmentShader = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
+    /**
+     * @param vertexShaderPath   classpath path of the vertex shader,
+     *                           e.g. "/shaders/triangle.vert"
+     * @param fragmentShaderPath classpath path of the fragment shader,
+     *                           e.g. "/shaders/triangle.frag"
+     */
+    public ShaderProgram(String vertexShaderPath, String fragmentShaderPath) {
+        int vertexShader = compileShader(GL_VERTEX_SHADER, loadSource(vertexShaderPath));
+        int fragmentShader = compileShader(GL_FRAGMENT_SHADER, loadSource(fragmentShaderPath));
         programId = glCreateProgram();
         glAttachShader(programId, vertexShader);
         glAttachShader(programId, fragmentShader);
@@ -57,6 +73,21 @@ public class ShaderProgram {
     public void cleanUp() {
         glUseProgram(0);
         glDeleteProgram(programId);
+    }
+
+    /** Reads a shader file from the classpath, or fails with a clear message. */
+    private static String loadSource(String resourcePath) {
+        try (InputStream in = ShaderProgram.class.getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                throw new IllegalStateException(
+                        "Shader resource not found on the classpath: " + resourcePath
+                        + " (expected under src/main/resources)");
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException(
+                    "Failed to read shader resource: " + resourcePath, e);
+        }
     }
 
     private static int compileShader(int type, String source) {
