@@ -88,10 +88,9 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * <p>Headless machines: this test needs a display. On Linux CI run
  * it under {@code xvfb-run} (see NOTES.md). If GLFW cannot start,
  * the test is skipped with an assumption, not failed, so the rest
- * of the suite still runs. Likewise, if the golden image for a
- * given size is not committed yet, that case is skipped, not
- * failed — the point checks for that case have already run by
- * then, so the shape is still verified.</p>
+ * of the suite still runs. The golden images are committed now, so
+ * a missing golden image fails the test instead of skipping it —
+ * the test is fully active in CI.</p>
  *
  * <p>The screenshot uses plain Java {@code ImageIO} on purpose, so
  * no extra dependency is needed. LWJGL's STB
@@ -306,13 +305,13 @@ public class RenderContentTest {
         return image;
     }
 
-    /** Loads the stored golden image for this size, or skips the case until it exists. */
+    /** Loads the stored golden image for this size, or fails if it is missing. */
     private static BufferedImage readGoldenImage(String goldenResource, Path goldenSourcePath,
                                                  Path actualPath) throws Exception {
         try (InputStream in = RenderContentTest.class.getResourceAsStream(goldenResource)) {
-            // Skip, don't fail, until the golden image for this size is added.
-            // TODO: remove this skip once the golden images are committed.
-            assumeTrue(in != null, "Golden image not found on the test classpath: " + goldenResource
+            // Golden images are committed, so a missing one is a real failure now,
+            // not a skip: the test is fully active in CI.
+            assertTrue(in != null, "Golden image not found on the test classpath: " + goldenResource
                         + ". The rendered frame was saved to " + actualPath
                         + " - check it looks right, then run once with "
                         + "-DupdateGolden=true to store it as the golden image, "
