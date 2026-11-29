@@ -2,13 +2,17 @@
 
 > Merged from `action-plan-draft.md` (28 tasks) after the independent critical review of 29 November 2026 (full review: `ENGINE_PLAN_REVIEW.md`, §10). Every issue below contains all ten fields of the §10.1 template, in order — Title, Context / Goal, Scope, Tasks / Checklist, Acceptance Criteria, Definition of Done, Dependencies, Labels, Story Points, Test / Verification Steps — so each entry maps 1:1 to one GitHub Issue: copy the title line as the issue title and the body as the issue body.
 >
-> **Work in order. Do not start an issue whose dependencies are not green. No issue may depend on a later-numbered issue** (checked below).
+> **Work in order. Do not start an issue whose dependencies are not green. No issue may depend on an issue in a later milestone; issue numbers reflect creation order, not sequence. The one numbered exception is 19 ← 44 (click-to-move consumes Issue 44's shared A*; Phase 10a/M8 precedes M10a)**.
 >
-> **Counts (verified by summation — see 'Point totals' at the end): 43 issues = 4 spike issues (S1–S4, Issues 01–04) + 39 feature/chore issues (Issues 05–43). The 39 feature issues total 442 story points. The shippable core is 296 points across 27 issues; stretch is 146 points across 12 issues.**
+> **Counts (verified by summation — see 'Point totals' at the end): 49 issues = 5 spike issues (S1–S4, Issues 01–04, plus Issue 42, the iOS decision spike) + 44 non-spike issues (Issues 05–41, 43–49). The 44 non-spike issues total 494 story points. The shippable core is 335 points across 31 issues; stretch is 159 points across 13 issues; spike total is 20 points (12 + 8); grand total 514 points.**
 >
-> **Correction to the review's arithmetic (flagged, not silently edited):** review §10.5 states the shippable core as '301 points' and stretch as '141 points'. Recomputing from the review's own per-issue table gives stretch 13×3 (modeller 16–18) + 13×2 (weather 21a–b) + 13×2 (terrain 22a–b) + 13 (vegetation 23) + 13+13+8+8 (Android 27a–d) = **146**, so the core is 442 − 146 = **296**, not 301. The per-issue points below are the review's, unchanged; only the derived core/stretch totals are corrected. Do not silently edit a point value (review §10.5).
+> **How the counts changed:** the first review's arithmetic (442 feature / 296 core) counted Issue 42, a spike, inside the feature totals. Restated honestly (second review, AP-1): non-spike 434, core 288 across 26 issues. Then 8 issues were added at Tinu's request — NPC/AI (34 points, core), skeleton/rigging (34 points, core), voice-dictation generation (21 points, stretch) — and the Iteration 1 fix round merged two pairs of issues (34+35 and 50+51, old numbering) into one 13-point issue each and re-priced Issues 17, 19 and 21 to 8 points each, giving the counts above (new numbering: NPC/AI 43–45, rigging 46–48, voice 49).
 >
-> The engine-plan total (45,000–55,000 words) does not include this file. `ENGINE_PLAN.md` is 54,619 words (wc -w).
+> **'Blocks' means direct only:** 'Blocks' is exactly the inverse of 'Blocked by' (immediate downstream issues only, never transitive). If 'Blocks' and 'Blocked by' disagree, 'Blocked by' wins and 'Blocks' is fixed.
+>
+> **Do not silently edit a point value.**
+>
+> The engine-plan total does not include this file. `ENGINE_PLAN.md` is 57,816 words (wc -w).
 
 ## Issue map
 
@@ -30,11 +34,11 @@
 | 14 | 07 | [Phase 4] Audio: OpenAL mixer, 3D sound, music, buses, settings | 13 | `phase-4`, `area:audio`, `type:feature` |
 | 15 | 08 | [Phase 5] Input: action maps, remapping, dead zones, calibration, profiles | 13 | `phase-5`, `area:input`, `type:feature` |
 | 16 | 09 | [Phase 6] Video settings: resolution, display mode, presets, FPS cap, persistence | 8 | `phase-6`, `area:ui`, `type:feature` |
-| 17 | 10 | [Phase 7] UI system: immediate-mode widgets, screens, HUD, fonts, theme | 13 | `phase-7`, `area:ui`, `type:feature`, `needs-spike` |
+| 17 | 10 | [Phase 7] UI system: immediate-mode widgets, screens, HUD, fonts, theme | 8 | `phase-7`, `area:ui`, `type:feature`, `needs-spike` |
 | 18 | 19a | [Cameras] (a) First/third-person, free, director | 8 | `phase-14`, `area:cameras`, `type:feature` |
-| 19 | 19b | [Cameras] (b) Isometric, top-down, cutaway, click-to-move | 13 | `phase-14`, `area:cameras`, `type:feature` |
+| 19 | 19b | [Cameras] (b) Isometric, top-down, cutaway, click-to-move | 8 | `phase-14`, `area:cameras`, `type:feature` |
 | 20 | 11 | [Phase 8A] Physics: custom rigid bodies, colliders, character controller, fixed timestep | 13 | `phase-8`, `area:physics`, `type:feature`, `needs-spike` |
-| 21 | 12 | [Phase 8B] Particles: GPU-instanced emitters, forces, collision, LOD, visual editor | 13 | `phase-8`, `area:particles`, `type:feature` |
+| 21 | 12 | [Phase 8B] Particles: GPU-instanced emitters, forces, collision, LOD | 8 | `phase-8`, `area:particles`, `type:feature` |
 | 22 | 15b | [Phase 11b] Mesh/glTF import + prefabs (late) | 13 | `phase-11`, `area:assets`, `type:feature` |
 | 23 | 13 | [Phase 9] Animation: clips, blend trees, skeletal, timelines | 13 | `phase-9`, `area:animation`, `type:feature` |
 | 24 | 14 | [Phase 10] Scripting: Lua via LuaJ, Script API, hot reload, sandbox | 13 | `phase-10`, `area:scripting`, `type:feature`, `needs-spike` |
@@ -47,20 +51,26 @@
 | 31 | 22b | [Terrain] (b) Procedural + biomes + editor tools + LOD | 13 | `phase-14`, `area:terrain`, `type:feature`, `stretch` |
 | 32 | 23 | [Vegetation] Vegetation generator: rules by place, instancing, LOD, wind sway | 13 | `phase-14`, `area:vegetation`, `type:feature`, `stretch` |
 | 33 | 24 | [Phase 12] Save/load, English + Romanian, accessibility | 8 | `phase-12`, `area:save-i18n-a11y`, `type:feature` |
-| 34 | 25a | [Phase 13a] Profiler overlay + budgets | 8 | `phase-13`, `area:profiling-ci`, `type:feature` |
-| 35 | 25b | [Phase 13b] CI matrix + release checklist | 8 | `phase-13`, `area:profiling-ci`, `type:chore` |
-| 36 | 26 | [Phase 14] Publishing: Windows desktop package (ZIP + MSI, no Java required) | 8 | `phase-14`, `area:publishing`, `type:feature` |
-| 37 | 27a | [Android] (a) GLES backend + #version 300 es shaders | 13 | `phase-14`, `area:publishing`, `type:feature`, `stretch`, `needs-spike` |
-| 38 | 27b | [Android] (b) Module, Activity, lifecycle, GPU re-upload | 13 | `phase-14`, `area:publishing`, `type:feature`, `stretch` |
-| 39 | 27c | [Android] (c) Touch input layer | 8 | `phase-14`, `area:publishing`, `type:feature`, `stretch` |
-| 40 | 27d | [Android] (d) AAB packaging + Play listing + closed testing | 8 | `phase-14`, `area:publishing`, `type:feature`, `stretch` |
-| 41 | 20a | [Fidelity] (a) Harness + reference scene + UE5 reference | 13 | `phase-14`, `area:fidelity`, `type:chore`, `needs-spike` |
-| 42 | 20b | [Fidelity] (b) First measurement + gap report | 8 | `phase-14`, `area:fidelity`, `type:docs` |
-| 43 | 28 | [Phase 15] iOS decision: spike a triangle on a real device, then decide | 8 | `phase-15`, `area:publishing`, `type:spike` |
+| 34 | 25a | [Phase 13] Profiler overlay + budgets + CI matrix + release checklist | 13 | `phase-13`, `area:profiling-ci`, `type:feature` |
+| 35 | 26 | [Phase 14] Publishing: Windows desktop package (ZIP first, no Java required) | 8 | `phase-14`, `area:publishing`, `type:feature` |
+| 36 | 27a | [Android] (a) GLES backend + #version 300 es shaders | 13 | `phase-14`, `area:publishing`, `type:feature`, `stretch`, `needs-spike` |
+| 37 | 27b | [Android] (b) Module, Activity, lifecycle, GPU re-upload | 13 | `phase-14`, `area:publishing`, `type:feature`, `stretch` |
+| 38 | 27c | [Android] (c) Touch input layer | 8 | `phase-14`, `area:publishing`, `type:feature`, `stretch` |
+| 39 | 27d | [Android] (d) AAB packaging + Play listing + closed testing | 8 | `phase-14`, `area:publishing`, `type:feature`, `stretch` |
+| 40 | 20a | [Fidelity] (a) Harness + reference scene + UE5 reference | 13 | `phase-14`, `area:fidelity`, `type:chore` |
+| 41 | 20b | [Fidelity] (b) First measurement + gap report | 8 | `phase-14`, `area:fidelity`, `type:docs` |
+| 42 | 28 | [Phase 14] iOS decision: spike a triangle on a real device, then decide | 8 | `phase-14`, `area:publishing`, `type:spike` |
+| 43 | — | [Phase 10a] NPC/AI: FSM behaviours, perception, decision-making | 13 | `phase-10a`, `area:ai`, `type:feature` |
+| 44 | — | [Phase 10a] NPC pathfinding: navmesh, Dijkstra/A*, terrain costs, avoidance | 13 | `phase-10a`, `area:ai`, `type:feature` |
+| 45 | — | [Phase 10a] NPC behaviours in game: patrol/track/flee, integration | 5 | `phase-10a`, `area:ai`, `type:feature` |
+| 46 | — | [Phase 9a] Skeleton & rigging: bones/joints, auto/semi-auto rig, skinning | 13 | `phase-9a`, `area:rigging`, `type:feature` |
+| 47 | — | [Phase 9a] IK + retargeting: two-bone IK, skeleton retargeting | 13 | `phase-9a`, `area:rigging`, `type:feature` |
+| 48 | — | [Phase 9a] Rigging integration: animation + NPC/AI, editor rig tools | 8 | `phase-9a`, `area:rigging`, `type:feature` |
+| 49 | — | [Voice] Dictation pipeline + verify/accept loop | 13 | `phase-14`, `area:voice`, `type:feature`, `stretch` |
 
-**Splits (review §10.5):** 06→3 (Issues 11–13), 15→2 (Issues 07, 22), 19→2 (Issues 18–19), 20→2 (Issues 41–42), 21→2 (Issues 28–29), 22→2 (Issues 30–31), 25→2 (Issues 34–35), 27→4 (Issues 37–40). 28 tasks → 39 feature issues. **Spikes first:** Issues 01–04 (LuaJ, jolt-jni, RenderBackend, imgui-java), 3 points each, 12 points total — *not* counted in the 442 (they are spikes, not feature work; if counted, the grand total is 454).
+**Splits (review §10.5):** 06→3 (Issues 11–13), 15→2 (Issues 07, 22), 19→2 (Issues 18–19), 20→2 (Issues 40–41), 21→2 (Issues 28–29), 22→2 (Issues 30–31), 25→1 (Issue 34, merged with 35 in the Iteration 1 fix round), 27→4 (Issues 36–39). 28 tasks → 38 issues (05–42), of which 37 non-spike + Issue 42 (spike). **Added later (not from the 28 tasks):** Issues 43–45 (NPC/AI, Chapter 12a), 46–48 (skeleton/rigging, Chapter 11a), 49 (voice-dictation generation, Chapter 14 §14.11). **Spikes:** Issues 01–04 (LuaJ, jolt-jni, RenderBackend, imgui-java), 3 points each, 12 points total, plus Issue 42 (iOS decision spike, 8 points) — 20 points total, *not* counted in the 494 (they are spikes, not feature work; if counted, the grand total is 514).
 
-**Labels — fixed taxonomy (review §10.4):** one `phase-N` label, one (occasionally two) `area:*` label, one `type:*` label, plus `stretch` where applicable and `needs-spike` where the issue depends on a spike. `blocked` is applied only while a dependency is open — do not pre-label.
+**Labels — fixed taxonomy (review §10.4):** one `phase-N` label, one (occasionally two) `area:*` label, one `type:*` label, plus `stretch` where applicable and `needs-spike` where the issue depends on a spike. `blocked` is applied only while a dependency is open — do not pre-label. Labels for the new chapters: `phase-9a` (rigging), `phase-10a` (NPC/AI); `area:rigging`, `area:ai`, `area:voice`. `phase-14` is the deliberate catch-all label for post-Phase-13 work; each issue's milestone is: cameras Issues 18–19 (M5 first-person, M10a isometric), modeller Issues 25–27 (M9 stretch), weather Issues 28–29 (M10b stretch), terrain Issues 30–31 and vegetation Issue 32 (M10c stretch), publishing Issue 35 (M14 Windows) and Issues 36–39 (M14 Android stretch), fidelity Issues 40–41 (M12), iOS decision Issue 42 (M15), voice Issue 49 (stretch, Chapter 14 §14.11). The milestone is also stated in each issue's Context.
 
 ---
 
@@ -79,7 +89,7 @@ LuaJ is the plan's scripting choice (Chapter 12) but was adopted with no version
 In scope:
 
 - Prove or disprove that LuaJ 3.0.2 exposes a usable debug hook for an instruction limit (100,000 instructions)
-- Confirm Lua 5.2 limits (no `//`, no bitwise operators, no `goto`) and their impact on the Script API
+- Confirm Lua 5.2 limits (no `//`, no bitwise *operators* (`bit32` library only), no `goto`) and their impact on the Script API
 - Confirm `luajava` can be excluded from the sandbox
 
 Out of scope (explicitly not in this issue):
@@ -103,15 +113,14 @@ If an item is not listed, it is out of scope.
 
 ### Definition of Done
 
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [ ] Verdict written down with evidence (what was proven, and on what machine/setup)
+- [ ] Decision recorded in an ADR (or in docs where no ADR applies)
+- [ ] No code merged to `main` unless the spike says so (spike code stays on the spike branch)
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
 
-Blocked by: None. Blocks: Issue 24 (Scripting).
+Blocked by: None. Blocks: Issue 24.
 
 ### Labels
 
@@ -142,7 +151,7 @@ Chapter 09 names 'Jolt via JNI' with no binding, coordinates or version. The bin
 
 In scope:
 
-- Resolve `com.github.stephengold:jolt-jni-*` (desktop e.g. 8.0.0) and its per-platform native artifacts
+- Resolve the per-platform artifacts `com.github.stephengold:jolt-jni-Windows64:8.0.0`, `jolt-jni-Linux64:8.0.0`, `jolt-jni-MacOSX64:8.0.0` and `jolt-jni-MacOSX_ARM64:8.0.0` (Apple silicon) (desktop) and `jolt-jni-Android:8.0.0` (Android AAR), with native classifiers e.g. `DebugSp` / `SpDebug` — there is no `jolt-jni-*` wildcard artifact
 - Prove SnapLoader-based loading on the development machine
 - Run a minimal scene (one falling box on a plane)
 
@@ -155,7 +164,7 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Add the jolt-jni dependency (desktop artifact) on a spike branch
+- [ ] Add the per-platform jolt-jni dependencies (desktop artifacts) on a spike branch
 - [ ] Load natives via SnapLoader; record the setup steps
 - [ ] Simulate one box falling onto a plane; record the result
 - [ ] Record the verdict + Libbulletjme comparison in ADR 0008
@@ -167,15 +176,14 @@ If an item is not listed, it is out of scope.
 
 ### Definition of Done
 
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [ ] Verdict written down with evidence (what was proven, and on what machine/setup)
+- [ ] Decision recorded in an ADR (or in docs where no ADR applies)
+- [ ] No code merged to `main` unless the spike says so (spike code stays on the spike branch)
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
 
-Blocked by: None. Blocks: Issue 20 (Physics).
+Blocked by: None. Blocks: Issue 20.
 
 ### Labels
 
@@ -230,15 +238,14 @@ If an item is not listed, it is out of scope.
 
 ### Definition of Done
 
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [ ] Verdict written down with evidence (what was proven, and on what machine/setup)
+- [ ] Decision recorded in an ADR (or in docs where no ADR applies)
+- [ ] No code merged to `main` unless the spike says so (spike code stays on the spike branch)
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
 
-Blocked by: None. Blocks: Issue 08 (Rendering 2A), Issue 37 (Android GLES backend).
+Blocked by: None. Blocks: Issue 08, Issue 36.
 
 ### Labels
 
@@ -293,15 +300,14 @@ If an item is not listed, it is out of scope.
 
 ### Definition of Done
 
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [ ] Verdict written down with evidence (what was proven, and on what machine/setup)
+- [ ] Decision recorded in an ADR (or in docs where no ADR applies)
+- [ ] No code merged to `main` unless the spike says so (spike code stays on the spike branch)
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
 
-Blocked by: None. Blocks: Issue 17 (UI system).
+Blocked by: None. Blocks: Issue 17.
 
 ### Labels
 
@@ -326,7 +332,7 @@ Blocked by: None. Blocks: Issue 17 (UI system).
 
 ### Context / Goal
 
-Make the existing triangle project trustworthy and ready to grow, without adding any game feature (Chapter 01). The README is stale (LWJGL 2.9.3) and the test/logging/config foundations are missing.
+Make the existing triangle project trustworthy and ready to grow, without adding any game feature (Chapter 01). The README is stale (LWJGL 2.9.3) and the test/logging/config foundations are missing. Phase 0 — test layers, logging, config — is the foundation every later issue builds on: Issue 06's tests are classified by its taxonomy, Issue 07's asset DB needs its config and logging, Issue 08's golden tests need its visual-test layer.
 
 ### Scope
 
@@ -336,7 +342,7 @@ In scope:
 - Tests organised as unit / integration / smoke / visual with `TestGlContext` and `docs/testing.md`
 - Logging (SLF4J + Logback — version pinned in ADR 0001) replacing `System.out.println`; GPU resource-leak tracker
 - `core.Config` + `config/engine.json` + `config/user-settings.json`; JSON library + version pinned in ADR 0002 (Jackson or Gson)
-- `docs/architecture.md`, `docs/lifecycle.md`, ADRs 0001–0003 (including the threading/allocation model and LWJGL module list, Chapter 00 §0.2.3; reference hardware named in `docs/reference-hardware.md`)
+- `docs/architecture.md`, `docs/lifecycle.md`, ADRs 0001–0003 and ADR 0010 (threading/allocation model and LWJGL module list, Chapter 00 §0.2.3; reference hardware named in `docs/reference-hardware.md`)
 
 Out of scope (explicitly not in this issue):
 
@@ -351,12 +357,12 @@ If an item is not listed, it is out of scope.
 - [ ] Tag and organise tests (unit / integration / smoke / visual); add `TestGlContext` helper
 - [ ] Add SLF4J + Logback (version in ADR 0001); remove `System.out.println` from `src/main`
 - [ ] Add `core.Config`, `config/engine.json`, `config/user-settings.json` (corrupt file falls back to defaults with WARN)
-- [ ] Write `docs/architecture.md`, `docs/lifecycle.md`, ADRs 0001–0003
+- [ ] Write `docs/architecture.md`, `docs/lifecycle.md`, ADRs 0001–0003 and ADR 0010
 
 ### Acceptance Criteria
 
 - [ ] A stranger reaches a running triangle from a clean checkout in < 15 minutes following only the README
-- [ ] `./gradlew test` passes; unit layer runs in < 5 s; golden tests pass within the documented tolerance (tolerance is a placeholder to calibrate on the CI runner, H38)
+- [ ] `./gradlew test` passes; unit layer runs in < 5 s; golden tests pass within the documented tolerance (≤ 4 / 0.1% placeholder, to calibrate on the CI runner — Chapter 24 §24.5)
 - [ ] Clean exit logs zero leaked GPU resources; corrupt settings file falls back to defaults, no crash
 - [ ] CI green
 
@@ -370,7 +376,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: None. Blocks: Issue 06.
+Blocked by: None. Blocks: Issue 06, Issue 07, Issue 08.
 
 ### Labels
 
@@ -437,7 +443,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 05. Blocks: Issue 07, Issue 08, Issue 14, Issue 15, Issue 20, Issue 23, Issue 24, Issue 33.
+Blocked by: Issue 05. Blocks: Issue 11, Issue 14, Issue 15, Issue 18, Issue 20, Issue 23, Issue 24, Issue 33, Issue 43, Issue 44, Issue 49.
 
 ### Labels
 
@@ -477,7 +483,7 @@ In scope:
 Out of scope (explicitly not in this issue):
 
 - Mesh/glTF import and prefabs (Issue 22)
-- Texture compression (owned here, applied at packaging — Issue 36)
+- Texture compression (owned here, applied at packaging — Issue 35)
 
 If an item is not listed, it is out of scope.
 
@@ -505,7 +511,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 06. Blocks: Issue 22, Issue 23, Issue 24, Issue 25, Issue 27, Issue 30, Issue 32, Issue 36.
+Blocked by: Issue 05. Blocks: Issue 22.
 
 ### Labels
 
@@ -539,7 +545,7 @@ In scope:
 
 - `Camera` component (perspective + orthographic, one `isMain`, near > 0, aspect from framebuffer) with a documented default when no camera exists
 - Primitives with normals + UVs + bounds: triangle, quad, cube, plane, sphere, cylinder (`primitive:<name>` built-in ids only); missing mesh renders as a magenta cube with a WARN (detected at load)
-- PBR material model (metallic-roughness, Cook-Torrance GGX, `#version 330 core`), material JSON format, sRGB-correct texture upload, missing texture = magenta checkerboard + WARN
+- PBR material model (metallic-roughness, Cook-Torrance GGX, `#version 330 core`), material JSON format, sRGB-correct texture upload, missing texture = magenta checkerboard + WARN. Material carries the `wetness` field (§3.2.3), driven by weather (Chapter 21)
 - Opaque rendering first, then sorted transparency; renderer written against the `RenderBackend` interface (Chapter 03 §3.1a)
 
 Out of scope (explicitly not in this issue):
@@ -555,6 +561,7 @@ If an item is not listed, it is out of scope.
 - [ ] Implement primitives with normals/UVs/bounds
 - [ ] Implement the PBR material model and material JSON format
 - [ ] Implement opaque then sorted-transparent rendering against `RenderBackend`
+- [ ] Add the minimal profiler instrumentation (frame-time graph + per-system timings, no CI gating) in the renderer, per Chapter 17 §17.2a
 
 ### Acceptance Criteria
 
@@ -572,7 +579,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 03 (RenderBackend spike), Issue 06. Blocks: Issue 09, Issue 14, Issue 18, Issue 20, Issue 21, Issue 23, Issue 28, Issue 30, Issue 32, Issue 34, Issue 37.
+Blocked by: Issue 03, Issue 05. Blocks: Issue 09, Issue 14, Issue 16, Issue 17, Issue 18, Issue 20, Issue 21, Issue 23, Issue 28, Issue 30, Issue 32, Issue 34, Issue 36, Issue 40.
 
 ### Labels
 
@@ -598,7 +605,7 @@ Blocked by: Issue 03 (RenderBackend spike), Issue 06. Blocks: Issue 09, Issue 14
 
 ### Context / Goal
 
-Light the scene: analytic lights, shadow mapping, fog, procedural sky, and image-based lighting (Chapter 03, sub-phase 2B). At the 21 cap — if IBL is split out (recommended, H36), this becomes 13 and IBL becomes a new 8-point issue; do not let it grow past 21.
+Light the scene: analytic lights, shadow mapping, fog, procedural sky, and image-based lighting (Chapter 03, sub-phase 2B). At the 21 cap — IBL is split out as sub-phase 2B-ii with its own acceptance test *inside* this issue (Chapter 03 §3.1a), not as a separate issue; do not let it grow past 21.
 
 ### Scope
 
@@ -625,7 +632,8 @@ If an item is not listed, it is out of scope.
 
 ### Acceptance Criteria
 
-- [ ] Shadow acne / peter-panning / shimmer checked on the dedicated test objects
+- [ ] Split-sum IBL (2B-ii): irradiance + BRDF LUT render the reference metals correctly (diagnostic vs the UE5 reference); prefiltered specular present, or its deferral to Phase 13 recorded
+- [ ] Shadow acne / peter-panning / shimmer checked on the dedicated test objects by human sign-off + diff image (no numeric threshold — qualitative, recorded)
 - [ ] Reference scene renders; fidelity numbers are first measured and recorded as diagnostics (no pass threshold until the first measurement, Chapter 20)
 - [ ] All previous tests still pass
 
@@ -639,7 +647,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 08. Blocks: Issue 10, Issue 28, Issue 41.
+Blocked by: Issue 08. Blocks: Issue 10, Issue 28, Issue 40.
 
 ### Labels
 
@@ -678,7 +686,7 @@ In scope:
 Out of scope (explicitly not in this issue):
 
 - Lighting/shadows (Issue 09)
-- The fidelity comparison itself (Issue 41)
+- The fidelity comparison itself (Issue 40)
 
 If an item is not listed, it is out of scope.
 
@@ -704,7 +712,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 09. Blocks: Issue 11, Issue 16, Issue 28, Issue 41.
+Blocked by: Issue 09. Blocks: Issue 11, Issue 16, Issue 17, Issue 28, Issue 40.
 
 ### Labels
 
@@ -730,7 +738,7 @@ Blocked by: Issue 09. Blocks: Issue 11, Issue 16, Issue 28, Issue 41.
 
 ### Context / Goal
 
-Build levels visually in the same application (`--editor`). Split of Task 06 (was 6–8 weeks, >21). This issue builds UI-minimal first (button, slider, label, panel, text field — M-3), then the editor shell on it; the full Chapter 08 system stays in Issue 17.
+Build levels visually in the same application (`--editor`). Split of Task 06 (was 6–8 weeks, >21). This issue builds UI-minimal first (button, slider, label, panel, text field — M-3), then the editor shell on it; the full Chapter 08 system stays in Issue 17. It depends on Issue 10 because the editor's text rendering uses the Chapter 03 SDF font atlas (§4.2).
 
 ### Scope
 
@@ -770,7 +778,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 06, Issue 10. Blocks: Issue 12, Issue 18, Issue 25, Issue 30.
+Blocked by: Issue 06, Issue 10. Blocks: Issue 12, Issue 18, Issue 19, Issue 25, Issue 30, Issue 49.
 
 ### Labels
 
@@ -929,7 +937,7 @@ Blocked by: Issue 12. Blocks: None.
 
 ### Context / Goal
 
-3D positional sound, streamed music with cross-fades, and a five-bus mixer the player can control (Chapter 05). Assumes the OpenAL spike is trivial (LWJGL module list in Issue 05).
+3D positional sound, streamed music with cross-fades, and a five-bus mixer the player can control (Chapter 05). No OpenAL spike: OpenAL is bundled with LWJGL (Chapter 05) — the only audio decision here is the LWJGL module list in Issue 05.
 
 ### Scope
 
@@ -944,7 +952,7 @@ In scope:
 Out of scope (explicitly not in this issue):
 
 - HRTF (deleted as a Phase 4 feature; OpenAL Soft HRTF via `ALC_HRTF_SOFT` is a spike-only investigation)
-- Android audio backend (second backend, decided by spike before the Android port — Issue 37)
+- Android audio backend (second backend, decided inside Issue 36 — no separate spike)
 
 If an item is not listed, it is out of scope.
 
@@ -972,7 +980,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 06, Issue 08. Blocks: Issue 17, Issue 24, Issue 28.
+Blocked by: Issue 06, Issue 08. Blocks: Issue 24, Issue 29.
 
 ### Labels
 
@@ -1040,7 +1048,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 06. Blocks: Issue 17, Issue 18, Issue 20, Issue 33, Issue 38.
+Blocked by: Issue 06. Blocks: Issue 18, Issue 20, Issue 33, Issue 37, Issue 38.
 
 ### Labels
 
@@ -1106,7 +1114,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 08, Issue 10. Blocks: Issue 17.
+Blocked by: Issue 08, Issue 10. Blocks: None.
 
 ### Labels
 
@@ -1132,13 +1140,13 @@ Blocked by: Issue 08, Issue 10. Blocks: Issue 17.
 
 ### Context / Goal
 
-Main menu, pause, settings (Video/Audio/Controls/Language), HUD, win/lose screens — all from one widget set (Chapter 08). Only after the imgui-java spike; if built fully in-house with the full widget catalogue this is >21 and must be split (widgets 8 + screens/HUD 8). Highest-uncertainty 13 in the list.
+Main menu, pause, settings (Video/Audio/Controls/Language), HUD, win/lose screens — all from one widget set (Chapter 08). Only after the imgui-java spike; Cut to the six widgets the menus need (label, button, toggle, slider, text field, window/panel); the other widgets (dropdown, tabs, progress bar, image, separator/spacing) return when a screen needs them.
 
 ### Scope
 
 In scope:
 
-- Package `ui`: immediate-mode widgets (label, button, toggle, slider, dropdown, text field, window/panel, tabs, progress bar, image) with stable string ids, anchoring, logical-pixel + content-scale DPI handling — or imgui-java per ADR 0007, with the widget catalogue cut to the six widgets the menus need if in-house
+- Package `ui`: immediate-mode widgets (label, button, toggle, slider, text field, window/panel — the six widgets the menus need) with stable string ids, anchoring, logical-pixel + content-scale DPI handling — or imgui-java per ADR 0007
 - `ScreenManager` (`MAIN_MENU / PLAYING / PAUSED / SETTINGS / WIN / LOSE / LOADING`, push/pop back stack, 200 ms fades); `GameState` extended later with `CUTSCENE` (Chapter 11)
 - Keyboard, gamepad and mouse navigation with one focus model; text input suspends game actions
 - HUD (lantern icons, timer + best time, centre dot + interaction prompt showing the remapped key, transient messages, controls reminder, red vignette on catch; F12 toggles the HUD off/on)
@@ -1173,7 +1181,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 04 (imgui-java spike), Issue 08, Issue 14, Issue 15, Issue 16. Blocks: Issue 33.
+Blocked by: Issue 04, Issue 08, Issue 10. Blocks: Issue 33, Issue 49.
 
 ### Labels
 
@@ -1181,7 +1189,7 @@ Blocked by: Issue 04 (imgui-java spike), Issue 08, Issue 14, Issue 15, Issue 16.
 
 ### Story Points
 
-13
+8
 
 ### Test / Verification Steps
 
@@ -1199,13 +1207,13 @@ Blocked by: Issue 04 (imgui-java spike), Issue 08, Issue 14, Issue 15, Issue 16.
 
 ### Context / Goal
 
-First-person is the game's default view and is needed to play the game at M5, not as an M10 garnish (review §6.2 item 6; Chapter 15). Moved earlier — right after input.
+First-person is the game's default view and is needed to play the game at M5, not as an M10 garnish (review §6.2 item 6; Chapter 15). Moved earlier — right after input. It depends on Issue 11 because FREE mode is the Chapter 04 editor camera (§15.5).
 
 ### Scope
 
 In scope:
 
-- `CameraMode` (FIRST_PERSON / THIRD_PERSON / FREE) on the camera component + `CameraDirector` (controller swap, 0.8 s eased transitions with input ignored for movement mid-blend, fallback to FREE if the target is destroyed, Lua `Camera.setMode`)
+- `CameraMode` (FIRST_PERSON / THIRD_PERSON / FREE) on the camera component + `CameraDirector` (controller swap, 0.8 s eased transitions with input ignored for movement mid-blend, fallback to FREE if the target is destroyed, `Camera.setMode` Lua binding (owned by Issue 24 — this issue defines the `CameraMode`/`CameraDirector` Java API only))
 - First-person: perspective, eye height 1.6 m, yaw/pitch ±89° clamp, no camera smoothing, optional head bob (off by default), interaction raycast from screen centre
 - Third-person (behind/above + shoulder offset + wall pull-in, min 0.5 m), free (editor/spectator)
 - Clarify Chapter 03 §3.2.1: exactly one camera may have `isMain = true`; any number of `isMain=false` cameras may exist; the director chooses between them
@@ -1240,7 +1248,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 06, Issue 08, Issue 15. Blocks: Issue 19.
+Blocked by: Issue 06, Issue 08, Issue 11, Issue 15. Blocks: Issue 19.
 
 ### Labels
 
@@ -1266,15 +1274,15 @@ Blocked by: Issue 06, Issue 08, Issue 15. Blocks: Issue 19.
 
 ### Context / Goal
 
-Isometric and top-down as first-class modes for the same level (Chapter 15). Includes grid A* if click-to-move is to work — if A* is deferred, this drops to 8.
+Isometric and top-down as first-class modes for the same level (Chapter 15). Click-to-move consumes the single shared A* implementation (Issue 44, `ai.pathfinding`) via its grid graph adapter — A* is specified once, in Chapter 12a §12a.5, and estimated once, in Issue 44; this issue contains no new algorithm work. Isometric cutaway/X-ray tools are editor panels (§15.6), so this issue depends on the editor shell (Issue 11).
 
 ### Scope
 
 In scope:
 
 - Isometric: orthographic projection, yaw 45°, pitch 35.264° (true iso) with a 2:1 dimetric option (elevation 26.565°, not 30°), ortho size 4–30 m (wheel, centred on cursor ground point), 90° Q/E rotation steps, WASD pan with 1 m dead-zone follow + look-ahead
-- Click-to-move with grid A* (straight-line + wall-slide was cut) and click-to-interact (orthographic ray construction), HUD prompt switching
-- Top-down (orthographic, 90° pitch); cutaway tools (ROOF tag fade — Chapter 09 layer 6, camera-side wall fade to 30%, X-ray toggle in editor)
+- Click-to-move consuming the shared A* implementation (Issue 44, grid graph adapter) and click-to-interact (orthographic ray construction), HUD prompt switching
+- Top-down (orthographic, 90° pitch); cutaway tools (ROOF tag fade — Chapter 15 cutaway tools; ROOF is a tag, not a collision layer — the layer-6 numbering is defined in Issue 20 and is not a dependency of this issue — camera-side wall fade to 30%, X-ray toggle in editor)
 
 Out of scope (explicitly not in this issue):
 
@@ -1286,7 +1294,7 @@ If an item is not listed, it is out of scope.
 ### Tasks / Checklist
 
 - [ ] Implement isometric and top-down modes
-- [ ] Implement click-to-move with grid A* and click-to-interact
+- [ ] Implement click-to-move (shared A*, grid adapter) and click-to-interact
 - [ ] Implement cutaway tools (ROOF tag, wall fade, X-ray)
 
 ### Acceptance Criteria
@@ -1305,7 +1313,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 18, Issue 11. Blocks: None.
+Blocked by: Issue 11, Issue 18, Issue 44. Blocks: None.
 
 ### Labels
 
@@ -1313,7 +1321,7 @@ Blocked by: Issue 18, Issue 11. Blocks: None.
 
 ### Story Points
 
-13
+8
 
 ### Test / Verification Steps
 
@@ -1374,7 +1382,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 02 (jolt-jni spike), Issue 06, Issue 15. Blocks: Issue 21.
+Blocked by: Issue 02, Issue 06, Issue 08, Issue 15. Blocks: Issue 21, Issue 43, Issue 44.
 
 ### Labels
 
@@ -1392,15 +1400,15 @@ Blocked by: Issue 02 (jolt-jni spike), Issue 06, Issue 15. Blocks: Issue 21.
 
 ---
 
-## Issue 21 — [Phase 8B] Particles: GPU-instanced emitters, forces, collision, LOD, visual editor
+## Issue 21 — [Phase 8B] Particles: GPU-instanced emitters, forces, collision, LOD
 
 ### Title
 
-`[Phase 8B] Particles: GPU-instanced emitters, forces, collision, LOD, visual editor`
+`[Phase 8B] Particles: GPU-instanced emitters, forces, collision, LOD`
 
 ### Context / Goal
 
-Fire, smoke, sparks, dust, and lantern glow at 60 fps, editable visually (Chapter 10). No weather-wind dependency — wind comes from the `WindProvider` interface in `core` (default zero until weather exists).
+Fire, smoke, sparks, dust, and lantern glow at 60 fps, as JSON effects (Chapter 10). No weather-wind dependency — wind comes from the `WindProvider` interface in `core` (default zero until weather exists).
 
 ### Scope
 
@@ -1410,7 +1418,7 @@ In scope:
 - Rendering: camera-facing quads, flipbook UVs, radix-sort back-to-front for transparent (key: distance quantised to 1 cm buckets; skipped for additive), soft particles (depth fade), overdraw budget (≤ 30% screen additive at 1080p)
 - Forces (gravity, drag, wind via `WindProvider`, curl-noise turbulence, attractors), collision modes (none / ground plane / physics world — physics-world mode capped to a named particle count)
 - LOD bands as per-effect defaults (FULL < 15 m, REDUCED 15–40 m, OFF > 40 m/off-screen)
-- Visual particle editor; the five *Lantern Hall* effects (flame, dust motes, collect burst, rain splash, shadow dissolve)
+- The five *Lantern Hall* effects (flame, dust motes, collect burst, rain splash, shadow dissolve), as JSON effects
 
 Out of scope (explicitly not in this issue):
 
@@ -1424,12 +1432,12 @@ If an item is not listed, it is out of scope.
 - [ ] Implement `ParticleSystem`/`ParticleEmitter`/`ParticleEffect` and the CPU backend
 - [ ] Implement rendering, sorting and LOD (per-effect defaults)
 - [ ] Implement forces and collision modes with the physics-world cap
-- [ ] Implement the visual particle editor and the five *Lantern Hall* effects
+- [ ] Implement the five *Lantern Hall* effects as JSON
 
 ### Acceptance Criteria
 
 - [ ] 1,000 particles ≤ 0.5 ms sim + 0.5 ms render (budgets are (d) until the reference hardware exists)
-- [ ] Live count within 10% of rate × mean lifetime over 5 s; a new fire effect can be created in the editor in < 5 minutes
+- [ ] Live count within 10% of rate × mean lifetime over 5 s; a new fire effect can be created as JSON and loaded without code changes
 - [ ] All previous tests still pass
 
 ### Definition of Done
@@ -1450,13 +1458,13 @@ Blocked by: Issue 08, Issue 20. Blocks: Issue 24, Issue 28, Issue 29.
 
 ### Story Points
 
-13
+8
 
 ### Test / Verification Steps
 
 1. `./gradlew test --tests '*Particle*'` — passes
 2. Spawn 1,000 particles — sim/render timings recorded
-3. Create a new fire effect in the editor in < 5 minutes
+3. Create a new fire effect as JSON and load it
 
 ---
 
@@ -1509,7 +1517,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 07. Blocks: Issue 23, Issue 25, Issue 27, Issue 30, Issue 32, Issue 36.
+Blocked by: Issue 07. Blocks: Issue 23, Issue 24, Issue 25, Issue 27, Issue 30, Issue 32, Issue 35, Issue 46.
 
 ### Labels
 
@@ -1563,7 +1571,7 @@ If an item is not listed, it is out of scope.
 
 ### Acceptance Criteria
 
-- [ ] Shadow patrols with a walk cycle (no foot sliding after stride tuning); door opens to −90° in 1.2 s with its audio event; lanterns swing with per-lantern phase offsets
+- [ ] Shadow patrols with a walk cycle (no foot sliding beyond 1 cm after stride tuning — the Chapter 09 tolerance); door opens to −90° in 1.2 s with its audio event; lanterns swing with per-lantern phase offsets
 - [ ] Timeline scrubbed to the same time twice gives identical poses
 - [ ] All previous tests still pass
 
@@ -1577,7 +1585,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 06, Issue 08, Issue 22. Blocks: Issue 24.
+Blocked by: Issue 06, Issue 08, Issue 22. Blocks: Issue 24, Issue 43, Issue 45, Issue 46, Issue 47, Issue 49.
 
 ### Labels
 
@@ -1603,7 +1611,7 @@ Blocked by: Issue 06, Issue 08, Issue 22. Blocks: Issue 24.
 
 ### Context / Goal
 
-Level logic in small hot-reloadable scripts; a bad script can never crash the engine (Chapter 12). Only after the LuaJ spike passes — if the spike fails, re-estimate from scratch, do not keep 13 points.
+Level logic in small hot-reloadable scripts; a bad script can never crash the engine (Chapter 12). Only after the LuaJ spike passes — if the spike fails, re-estimate from scratch, do not keep 13 points. It depends on Issue 21 because the Script API's `Particles.spawn` is acceptance-tested against the real emitter, and on Issue 14 because `Audio.play` is acceptance-tested against the real mixer (§12.3).
 
 ### Scope
 
@@ -1628,6 +1636,7 @@ If an item is not listed, it is out of scope.
 - [ ] Implement `Script` component, `ScriptingSystem` and Script API v1
 - [ ] Implement hot reload and the sandbox (with `luajava` excluded)
 - [ ] Implement the *Lantern Hall* Lua rules and the scripting guide
+- [ ] Expose the `Camera` namespace (`setMode`/`getMode`) in the Script API (Chapter 12 §12.3, Chapter 15 §15.2)
 
 ### Acceptance Criteria
 
@@ -1646,7 +1655,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 01 (LuaJ spike), Issue 06, Issue 14, Issue 21. Blocks: Issue 22.
+Blocked by: Issue 01, Issue 06, Issue 14, Issue 21, Issue 22, Issue 23. Blocks: Issue 43, Issue 45.
 
 ### Labels
 
@@ -1699,7 +1708,7 @@ If an item is not listed, it is out of scope.
 
 ### Acceptance Criteria
 
-- [ ] House test (Chapter 14 §14.9) attempted at this stage: floor + walls + roof shape buildable; every tool shows status-bar text; no tool works without inference feedback
+- [ ] House test (Chapter 14 §14.9) run at this stage: floor + 4 walls + pitched roof built and saved in under 15 minutes (door/window holes attempted but not required to pass at 14A); every tool shows status-bar text; no tool works without inference feedback
 - [ ] All previous tests still pass
 
 ### Definition of Done
@@ -1712,7 +1721,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 11, Issue 22. Blocks: Issue 26.
+Blocked by: Issue 11, Issue 22. Blocks: Issue 26, Issue 49.
 
 ### Labels
 
@@ -1805,7 +1814,7 @@ Blocked by: Issue 25. Blocks: Issue 27.
 
 ### Context / Goal
 
-A texture painted in the modeller goes directly into the shipped game's resources — no manual re-import (Chapter 14, 14C). Stretch. Dependency fixed: packaging is Issues 36–37, not vegetation.
+A texture painted in the modeller goes directly into the shipped game's resources — no manual re-import (Chapter 14, 14C). Stretch. Dependency fixed: packaging is Issues 35–37, not vegetation.
 
 ### Scope
 
@@ -1832,7 +1841,7 @@ If an item is not listed, it is out of scope.
 
 ### Acceptance Criteria
 
-- [ ] Paint a brick texture on a house wall in the modeller, build the Windows package, and find the compressed texture in the shipped bundle with no manual step
+- [ ] Paint a brick texture on a house wall in the modeller and run the packaging step in isolation (no full Windows package): the texture is compressed (BC7/ASTC per the platform rules) with no manual step — the in-bundle check lives in Issue 35
 - [ ] The compressed preview shows artefacts before shipping, not after
 - [ ] All previous tests still pass
 
@@ -1846,7 +1855,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 26, Issue 22. Blocks: Issue 36.
+Blocked by: Issue 22, Issue 26. Blocks: None.
 
 ### Labels
 
@@ -1859,7 +1868,7 @@ Blocked by: Issue 26, Issue 22. Blocks: Issue 36.
 ### Test / Verification Steps
 
 1. `./gradlew test --tests '*Modell*'` — passes
-2. Paint a brick texture on a wall, build the Windows package — compressed texture is in the bundle
+2. Paint a brick texture on a wall, run the packaging step in isolation — texture is compressed per the platform rules
 3. Toggle the compressed preview — artefacts visible before shipping
 
 ---
@@ -1878,7 +1887,7 @@ Blocked by: Issue 26, Issue 22. Blocks: Issue 36.
 
 In scope:
 
-- Solar position from date + time + lat/lon using the NREL Solar Position Algorithm (SPA, published accuracy ±0.0027° — cited by name/source/accuracy in code + ADR, unit-tested against its published worked examples); defaults Glasgow 55.86° N, 4.25° W (to verify); the directional sun light takes direction/colour/intensity from the computation; `timeScale` (0 frozen / 1× / 60× / 600×)
+- Solar position from date + time + lat/lon using the NREL Solar Position Algorithm (SPA, published accuracy ±0.0003° — cited by name/source/accuracy in code + ADR, unit-tested against its published worked examples); defaults Glasgow 55.86° N, 4.25° W (to verify); the directional sun light takes direction/colour/intensity from the computation; `timeScale` (0 frozen / 1× / 60× / 600×)
 - Colour-temperature curves by elevation (2000 K sunrise → 6500 K noon, black-body conversion tested at 2000/4000/6500 K), exposure driven by elevation + cloud cover, hemisphere ambient light, shadow-camera bounds widening at low sun
 - Procedural sky dome (gradient + sun disc + glow), moon disc + phase (simplified lunar model, plausibility only) + faint blue moonlight, procedural star field (~2,000 stars, fades in below −6°), clouds as a cheap scrolling-noise layer only (raymarched/volumetric layer CUT)
 - Editor Time of Day panel (24-hour dial, date + lat/lon fields, time-scale slider, Play, presets Sunrise 06:00 / Noon / Sunset / Midnight 23:00, read-only elevation/azimuth/temperature; persistence — scene file vs settings — stated in the implementation)
@@ -1899,7 +1908,7 @@ If an item is not listed, it is out of scope.
 
 ### Acceptance Criteria
 
-- [ ] Test cases pass against `tests/daylight/solar-reference.csv` only (the indicative azimuth/elevation ranges formerly printed in §21.7 are deleted): 06:00 June = low north-east sun; noon June = high south sun; 23:00 June = twilight (not black); 23:00 December = full night; 06:00 December = still night (sunrise 08:46 on 21 December 2026 — the test proves 06:00 ≠ sunrise)
+- [ ] Test cases pass against `tests/daylight/solar-reference.csv` only (all indicative azimuth/elevation ranges formerly printed in §21.7 are deleted — Glasgow 55.86° N, 4.25° W): 06:00 June = low north-east sun; noon June = high south sun; 23:00 June = twilight (not black); 23:00 December = full night; 06:00 December = still night (sunrise 08:46 on 21 December 2026 — the test proves 06:00 ≠ sunrise)
 - [ ] Golden images per time of day; a full day at 600× plays smoothly with no snap at sunrise/sunset or midnight wrap
 - [ ] All previous tests still pass
 
@@ -1913,7 +1922,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 08, Issue 10, Issue 21. Blocks: Issue 29.
+Blocked by: Issue 08, Issue 09, Issue 10, Issue 21. Blocks: Issue 29.
 
 ### Labels
 
@@ -1939,14 +1948,14 @@ Blocked by: Issue 08, Issue 10, Issue 21. Blocks: Issue 29.
 
 ### Context / Goal
 
-Weather state machine and precipitation (Chapter 21, weather half). Stretch.
+Weather state machine and precipitation (Chapter 21, weather half). Stretch. Weather acceptance includes rain/wind sound loops (§21.5), so this issue depends on the audio system (Issue 14).
 
 ### Scope
 
 In scope:
 
 - Weather state + presets (Clear/Overcast/Rain/Snow/Fog/Storm) with 30 s blends
-- Rain (particle streaks + splashes + sound + wet-surface roughness modulation — via the `wetness` field added to the Chapter 03 `Material` format, or the feature is deleted), snow (slow drifting flakes, no accumulation), fog (density + colour from horizon)
+- Rain (particle streaks + splashes + sound + wet-surface roughness modulation — via the `wetness` field in the Chapter 03 `Material` format (§3.2.3)), snow (slow drifting flakes, no accumulation), fog (density + colour from horizon)
 - Wind (global vector + gusts, driving particles via `WindProvider`, vegetation, clouds, audio)
 
 Out of scope (explicitly not in this issue):
@@ -1977,7 +1986,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 28, Issue 21. Blocks: Issue 32.
+Blocked by: Issue 14, Issue 21, Issue 28. Blocks: Issue 32.
 
 ### Labels
 
@@ -2076,7 +2085,7 @@ Procedural fallback, biome rules and terrain editing (Chapter 22). Stretch.
 In scope:
 
 - Procedural fallback (seeded layered simplex noise + hydraulic + thermal erosion, presets Alpine/Rolling Hills/Plains/Coastal, deterministic)
-- Biome rules by altitude/slope/latitude/moisture (table in Chapter 22; treeline formula is a (d) placeholder — do not write a test asserting its exact output — to be replaced by a named published treeline/lapse-rate reference; cliff > 35° = rock, no vegetation), biome overlay in editor + paintable overrides
+- Biome rules by altitude/slope/latitude/moisture (table in Chapter 22; the treeline formula is deleted — qualitative latitude rule only, to be replaced by a named published treeline reference; do not write a test asserting a formula's exact output; cliff > 35° = rock, no vegetation), biome overlay in editor + paintable overrides
 - Terrain editor tools (Raise/Lower, Flatten, Smooth, Erode, Paint biome/texture via splat map, Import dialog), all undoable; chunk rebuild < 50 ms per brush stroke; OSM roads scoped to flat textured strips
 
 Out of scope (explicitly not in this issue):
@@ -2090,6 +2099,7 @@ If an item is not listed, it is out of scope.
 
 - [ ] Implement procedural terrain with deterministic seeds
 - [ ] Implement biome rules and the editor overlay + paintable overrides
+- [ ] Implement the `TerrainCostProvider` hook for NPC pathfinding (Chapter 12a §12a.10 / Issue 44 interface) — terrain costs plug into the navmesh; flat cost works before this exists
 - [ ] Implement terrain editor tools (all undoable)
 
 ### Acceptance Criteria
@@ -2241,7 +2251,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 06, Issue 17, Issue 15. Blocks: None.
+Blocked by: Issue 06, Issue 15, Issue 17. Blocks: None.
 
 ### Labels
 
@@ -2258,16 +2268,15 @@ Blocked by: Issue 06, Issue 17, Issue 15. Blocks: None.
 3. Play with subtitles on, sound off, 150% text, Accessible profile — completable
 
 ---
-
-## Issue 34 — [Phase 13a] Profiler overlay + budgets
+## Issue 34 — [Phase 13] Profiler overlay + budgets + CI matrix + release checklist
 
 ### Title
 
-`[Phase 13a] Profiler overlay + budgets`
+`[Phase 13] Profiler overlay + budgets + CI matrix + release checklist`
 
 ### Context / Goal
 
-Performance is a number with a name (Chapter 17, profiler half). A minimal profiler (frame-time graph + per-system timings, no CI gating) lands in Phase 2 in practice; this issue is the overlay + budget definitions.
+Performance is a number with a name (Chapter 17). A minimal profiler (frame-time graph + per-system timings, no CI gating) lands in Phase 2 in practice; this issue is the overlay + budget definitions, the CI matrix, and the release checklist. It does not list 'all tasks 01–24' as a dependency — it lists the CI jobs it actually gates.
 
 ### Scope
 
@@ -2276,11 +2285,17 @@ In scope:
 - In-game profiler overlay (F3): 120-frame graph with 16.6 ms line, per-system table (input/scripting/physics/animation/particles/render CPU+GPU via timer queries/audio/UI), memory/draw calls/triangles, worst frame in 10 s with its cause; overhead < 0.1 ms (unmeasured — (d)), compilable out of release
 - Budgets (Chapter 17 table) + reference hardware recorded in `docs/reference-hardware.md` (name the actual machine(s), even if it is the developer's current laptop); **every budget is (d) — an unmeasured placeholder — until that machine exists, and CI does not fail on it**
 - Optimisation order documented (measure → algorithm → batching/instancing → overdraw/occlusion/LOD → lower preset defaults)
+- CI jobs (build+unit < 5 min, integration+smoke via `xvfb-run` < 10 min, visual/fidelity, performance (600 frames vs budgets, 10% runner tolerance — needs a named runner: dedicated / self-hosted, or the gate becomes a trend, not a gate), packaging smoke); matrix Ubuntu/Windows/macOS; flaky-test quarantine policy (quarantined within a week, with a tracked issue)
+- `docs/release-checklist.md` (complete the game on Windows — Android only after the deferred port — settings persist, house test passes, golden images human-reviewed, known-issues updated) — executed once end-to-end for a milestone tag; the house test (§14.9) is owned by Chapter 14 and run by this checklist only when the stretch modeller is done, otherwise skipped and recorded as skipped
+- `docs/estimates.md` (one entry per milestone, re-estimated at the start of every milestone — Chapter 19 rule 3, owned here)
+- macOS/OpenGL note: Apple deprecated OpenGL in macOS 10.14, capped at 4.1 — state whether a 3.3-core renderer is supportable/testable on modern macOS runners and what happens when GitHub's macOS runners drop OpenGL
 
 Out of scope (explicitly not in this issue):
 
 - CI gating on budgets before the reference hardware exists
 - A performance gate on shared runners
+- Gating packaging on 'all tasks 01–24'
+- A performance gate on shared GitHub runners without a named runner
 
 If an item is not listed, it is out of scope.
 
@@ -2289,10 +2304,17 @@ If an item is not listed, it is out of scope.
 - [ ] Implement the in-game profiler overlay
 - [ ] Record the reference hardware in `docs/reference-hardware.md`
 - [ ] Document budgets as (d) placeholders and the optimisation order
+- [ ] Implement the CI matrix (Ubuntu/Windows/macOS) with the jobs above
+- [ ] Write `docs/release-checklist.md` and execute it once end-to-end for a milestone tag
+- [ ] Create `docs/estimates.md`
+- [ ] At the M0 re-estimate (`docs/estimates.md`), re-price the 13-point issues first, starting with Issue 09 (21 points, at the cap, carrying IBL 2B-ii)
+- [ ] Write the macOS/OpenGL note
 
 ### Acceptance Criteria
 
-- [ ] Profiler numbers match an external measurement within 10% (unmeasured — (d) until the reference hardware exists)
+- [ ] Profiler numbers are recorded as diagnostics against an external measurement (within 10% is the target once the reference hardware exists; until then, no threshold — see Scope)
+- [ ] A deliberately introduced 5 ms render sleep fails the performance test (the test is proven to catch regressions)
+- [ ] CI green on all three OSes (or the macOS/OpenGL note records the documented exception — §17.2a)
 - [ ] All previous tests still pass
 
 ### Definition of Done
@@ -2305,7 +2327,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 08. Blocks: Issue 35, Issue 41.
+Blocked by: Issue 08. Blocks: Issue 35, Issue 36, Issue 40.
 
 ### Labels
 
@@ -2313,98 +2335,35 @@ Blocked by: Issue 08. Blocks: Issue 35, Issue 41.
 
 ### Story Points
 
-8
+13
 
 ### Test / Verification Steps
 
 1. `./gradlew test --tests '*Profil*'` — passes
 2. Press F3 in-game — overlay shows frame graph, per-system table and worst frame
 3. Read `docs/reference-hardware.md` — a real machine is named
+4. Introduce a deliberate 5 ms render sleep — performance test fails
+5. Remove it — CI green on Ubuntu, Windows and macOS
+6. Execute `docs/release-checklist.md` once end-to-end for a milestone tag
 
 ---
 
-## Issue 35 — [Phase 13b] CI matrix + release checklist
+
+## Issue 35 — [Phase 14] Publishing: Windows desktop package (ZIP first, no Java required)
 
 ### Title
 
-`[Phase 13b] CI matrix + release checklist`
+`[Phase 14] Publishing: Windows desktop package (ZIP first, no Java required)`
 
 ### Context / Goal
 
-CI matrix and the release checklist (Chapter 17, CI half). Does not list 'all tasks 01–24' as a dependency — it lists the CI jobs it actually gates.
+A player with no Java installed can extract the ZIP, run the game, and save (Chapter 18). ZIP first; MSI deferred to the first public release (out of scope here, recorded as a follow-up).
 
 ### Scope
 
 In scope:
 
-- CI jobs (build+unit < 5 min, integration+smoke via `xvfb-run` < 10 min, visual/fidelity, performance (600 frames vs budgets, 10% runner tolerance — needs a named runner: dedicated / self-hosted, or the gate becomes a trend, not a gate), packaging smoke); matrix Ubuntu/Windows/macOS; flaky-test quarantine policy (quarantined within a week, with a tracked issue)
-- `docs/release-checklist.md` (complete the game on Windows + Android, settings persist, house test passes, golden images human-reviewed, known-issues updated) — executed once end-to-end for a milestone tag; the house test (§14.9) is owned by this checklist
-- `docs/estimates.md` (one entry per milestone, re-estimated at the start of every milestone — Chapter 19 rule 3, owned here)
-- macOS/OpenGL note: Apple deprecated OpenGL in macOS 10.14, capped at 4.1 — state whether a 3.3-core renderer is supportable/testable on modern macOS runners and what happens when GitHub's macOS runners drop OpenGL
-
-Out of scope (explicitly not in this issue):
-
-- Gating packaging on 'all tasks 01–24'
-- A performance gate on shared GitHub runners without a named runner
-
-If an item is not listed, it is out of scope.
-
-### Tasks / Checklist
-
-- [ ] Implement the CI matrix (Ubuntu/Windows/macOS) with the jobs above
-- [ ] Write `docs/release-checklist.md` and execute it once end-to-end for a milestone tag
-- [ ] Create `docs/estimates.md`
-- [ ] Write the macOS/OpenGL note
-
-### Acceptance Criteria
-
-- [ ] A deliberately introduced 5 ms render sleep fails the performance test (the test is proven to catch regressions)
-- [ ] CI green on all three OSes
-- [ ] All previous tests still pass
-
-### Definition of Done
-
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
-- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
-
-### Dependencies
-
-Blocked by: Issue 34. Blocks: Issue 36, Issue 37.
-
-### Labels
-
-`phase-13`, `area:profiling-ci`, `type:chore`
-
-### Story Points
-
-8
-
-### Test / Verification Steps
-
-1. Introduce a deliberate 5 ms render sleep — performance test fails
-2. Remove it — CI green on Ubuntu, Windows and macOS
-3. Execute `docs/release-checklist.md` once end-to-end for a milestone tag
-
----
-
-## Issue 36 — [Phase 14] Publishing: Windows desktop package (ZIP + MSI, no Java required)
-
-### Title
-
-`[Phase 14] Publishing: Windows desktop package (ZIP + MSI, no Java required)`
-
-### Context / Goal
-
-A player with no Java installed can install and run the game, save, and uninstall cleanly (Chapter 18). ZIP first; MSI deferred to the first public release.
-
-### Scope
-
-In scope:
-
-- Gradle tasks `./gradlew packageWindows`: self-contained package (game JAR + jlink Java 21 runtime trimmed to used modules + Windows LWJGL natives + referenced assets only, compressed per platform), native `.exe` launcher (`jpackage` — verify flags for Java 21), ZIP first, then MSI installer (Start Menu shortcut, uninstaller, saves to `%APPDATA%`) at the first public release
+- Gradle tasks `./gradlew packageWindows`: self-contained package (game JAR + jlink Java 21 runtime trimmed to used modules + Windows LWJGL natives + referenced assets only, compressed per platform), native `.exe` launcher (`jpackage` — verify flags for Java 21), ZIP first (MSI is out of scope here — deferred to the first public release); saves to `%APPDATA%`
 - Single version source of truth (`gradle.properties`), stamped into exe + save files; `CHANGELOG.md`, Git tag `vX.Y.Z`, GitHub Release with artefacts + checksums; packaging logs the shipped asset list with sizes
 - Package built from green tests only (a package built from failing tests is not shipped)
 
@@ -2424,7 +2383,8 @@ If an item is not listed, it is out of scope.
 
 ### Acceptance Criteria
 
-- [ ] Clean machine (no Java) installs the ZIP, runs the game, saves, uninstalls cleanly
+- [ ] Clean machine (no Java): extract the ZIP, run the game, save — all clean (uninstall is delete-the-folder; MSI install/uninstall is the first-public-release check, not Phase 14)
+- [ ] A texture painted in the modeller is found compressed in the shipped bundle with no manual step (moved here from Issue 27 — this issue owns the in-bundle check)
 - [ ] Package is built from green tests only
 - [ ] All previous tests still pass
 
@@ -2438,7 +2398,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 22, Issue 27, Issue 35. Blocks: Issue 40, Issue 43.
+Blocked by: Issue 22, Issue 34. Blocks: None.
 
 ### Labels
 
@@ -2451,12 +2411,12 @@ Blocked by: Issue 22, Issue 27, Issue 35. Blocks: Issue 40, Issue 43.
 ### Test / Verification Steps
 
 1. `./gradlew packageWindows` — ZIP produced
-2. On a clean machine (no Java): install the ZIP, run the game, save, uninstall — all clean
+2. On a clean machine (no Java): extract the ZIP, run the game, save — all clean
 3. Run packaging with a failing test — no package is produced
 
 ---
 
-## Issue 37 — [Android] (a) GLES backend + #version 300 es shaders
+## Issue 36 — [Android] (a) GLES backend + #version 300 es shaders
 
 ### Title
 
@@ -2471,12 +2431,12 @@ Android port, backend half (Chapter 18 §18.3). Stretch — after Windows ships,
 In scope:
 
 - `RenderBackend` interface (`DesktopGL` vs `GLES`): OpenGL ES context via Activity + GLSurfaceView, shaders for `#version 300 es` (precision qualifiers, format differences isolated in the backend)
-- Android audio backend decision (OpenAL Soft built for Android vs Oboe/AAudio — LWJGL's OpenAL bindings do not run on Android; decided by spike before this issue is estimated)
+- Android audio backend decision (OpenAL Soft built for Android vs Oboe/AAudio — LWJGL's OpenAL bindings do not run on Android; decided inside this issue: the first task evaluates both options and records the decision in an ADR — the evaluation is part of this issue's 13 points, no separate spike exists)
 
 Out of scope (explicitly not in this issue):
 
-- Touch input (Issue 39)
-- AAB packaging (Issue 40)
+- Touch input (Issue 38)
+- AAB packaging (Issue 39)
 
 If an item is not listed, it is out of scope.
 
@@ -2484,7 +2444,7 @@ If an item is not listed, it is out of scope.
 
 - [ ] Implement the `GLES` RenderBackend
 - [ ] Port shaders to `#version 300 es` via the backend
-- [ ] Decide the Android audio backend by spike; record it
+- [ ] Decide the Android audio backend (evaluation inside this issue); record it in an ADR
 
 ### Acceptance Criteria
 
@@ -2501,7 +2461,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 03 (RenderBackend spike), Issue 08, Issue 35. Blocks: Issue 38.
+Blocked by: Issue 03, Issue 08, Issue 34. Blocks: Issue 37.
 
 ### Labels
 
@@ -2518,7 +2478,7 @@ Blocked by: Issue 03 (RenderBackend spike), Issue 08, Issue 35. Blocks: Issue 38
 
 ---
 
-## Issue 38 — [Android] (b) Module, Activity, lifecycle, GPU re-upload
+## Issue 37 — [Android] (b) Module, Activity, lifecycle, GPU re-upload
 
 ### Title
 
@@ -2537,8 +2497,8 @@ In scope:
 
 Out of scope (explicitly not in this issue):
 
-- Touch input layer (Issue 39)
-- Play listing (Issue 40)
+- Touch input layer (Issue 38)
+- Play listing (Issue 39)
 
 If an item is not listed, it is out of scope.
 
@@ -2563,7 +2523,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 37, Issue 15. Blocks: Issue 39.
+Blocked by: Issue 15, Issue 36. Blocks: Issue 38.
 
 ### Labels
 
@@ -2580,7 +2540,7 @@ Blocked by: Issue 37, Issue 15. Blocks: Issue 39.
 
 ---
 
-## Issue 39 — [Android] (c) Touch input layer
+## Issue 38 — [Android] (c) Touch input layer
 
 ### Title
 
@@ -2598,8 +2558,8 @@ In scope:
 
 Out of scope (explicitly not in this issue):
 
-- GLES backend (Issue 37)
-- AAB packaging (Issue 40)
+- GLES backend (Issue 36)
+- AAB packaging (Issue 39)
 
 If an item is not listed, it is out of scope.
 
@@ -2623,7 +2583,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 38, Issue 15. Blocks: Issue 40.
+Blocked by: Issue 15, Issue 37. Blocks: Issue 39.
 
 ### Labels
 
@@ -2640,7 +2600,7 @@ Blocked by: Issue 38, Issue 15. Blocks: Issue 40.
 
 ---
 
-## Issue 40 — [Android] (d) AAB packaging + Play listing + closed testing
+## Issue 39 — [Android] (d) AAB packaging + Play listing + closed testing
 
 ### Title
 
@@ -2659,7 +2619,7 @@ In scope:
 Out of scope (explicitly not in this issue):
 
 - Production release in this issue (closed testing first)
-- iOS (Issue 43)
+- iOS (Issue 42)
 
 If an item is not listed, it is out of scope.
 
@@ -2685,7 +2645,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 39, Issue 36. Blocks: Issue 43.
+Blocked by: Issue 38. Blocks: None.
 
 ### Labels
 
@@ -2702,7 +2662,7 @@ Blocked by: Issue 39, Issue 36. Blocks: Issue 43.
 
 ---
 
-## Issue 41 — [Fidelity] (a) Harness + reference scene + UE5 reference
+## Issue 40 — [Fidelity] (a) Harness + reference scene + UE5 reference
 
 ### Title
 
@@ -2723,7 +2683,7 @@ In scope:
 Out of scope (explicitly not in this issue):
 
 - Pass/fail thresholds (deleted until the first measurement)
-- The blind A/B test (deleted as a measurement — see Issue 42)
+- The blind A/B test (deleted as a measurement — see Issue 41)
 
 If an item is not listed, it is out of scope.
 
@@ -2750,11 +2710,11 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 08, Issue 09, Issue 10, Issue 34. Blocks: Issue 42.
+Blocked by: Issue 08, Issue 09, Issue 10, Issue 34. Blocks: Issue 41.
 
 ### Labels
 
-`phase-14`, `area:fidelity`, `type:chore`, `needs-spike`
+`phase-14`, `area:fidelity`, `type:chore`
 
 ### Story Points
 
@@ -2767,7 +2727,7 @@ Blocked by: Issue 08, Issue 09, Issue 10, Issue 34. Blocks: Issue 42.
 
 ---
 
-## Issue 42 — [Fidelity] (b) First measurement + gap report
+## Issue 41 — [Fidelity] (b) First measurement + gap report
 
 ### Title
 
@@ -2806,15 +2766,13 @@ If an item is not listed, it is out of scope.
 
 ### Definition of Done
 
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [ ] Document reviewed against the named source (the UE5 reference / first-measurement data named in the issue)
+- [ ] No code change required (no code merged for this issue)
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
 
-Blocked by: Issue 41. Blocks: None.
+Blocked by: Issue 40. Blocks: None.
 
 ### Labels
 
@@ -2831,11 +2789,11 @@ Blocked by: Issue 41. Blocks: None.
 
 ---
 
-## Issue 43 — [Phase 15] iOS decision: spike a triangle on a real device, then decide
+## Issue 42 — [Phase 14] iOS decision: spike a triangle on a real device, then decide
 
 ### Title
 
-`[Phase 15] iOS decision: spike a triangle on a real device, then decide`
+`[Phase 14] iOS decision: spike a triangle on a real device, then decide`
 
 ### Context / Goal
 
@@ -2869,19 +2827,18 @@ If an item is not listed, it is out of scope.
 
 ### Definition of Done
 
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [ ] Verdict written down with evidence (what was proven, and on what machine/setup)
+- [ ] Decision recorded in an ADR (or in docs where no ADR applies)
+- [ ] No code merged to `main` unless the spike says so (spike code stays on the spike branch)
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
 
-Blocked by: Issue 36, Issue 40. Blocks: None.
+Blocked by: None. Blocks: None.
 
 ### Labels
 
-`phase-15`, `area:publishing`, `type:spike`
+`phase-14`, `area:publishing`, `type:spike`
 
 ### Story Points
 
@@ -2894,15 +2851,491 @@ Blocked by: Issue 36, Issue 40. Blocks: None.
 
 ---
 
+## Issue 43 — [Phase 10a] NPC/AI: FSM behaviours, perception, decision-making
+
+### Title
+
+`[Phase 10a] NPC/AI: FSM behaviours, perception, decision-making`
+
+### Context / Goal
+
+NPCs that perceive the player, decide what to do, and act on it (Chapter 12a §§12a.2–12a.4). The behaviour layer: states, sight/hearing, and utility-scored transitions. Without this issue there is no NPC — only a pathfinder with nothing to decide. Behaviours are tested against stub paths; integration with the real pathfinder is Issue 45.
+
+### Scope
+
+In scope:
+
+- `NPCSystem` (a Chapter 02 system) + `NPCAgent` component (`npcAssetId`, current state, detection meter, current path)
+- Finite-state machine as data (JSON asset per NPC type: states `Idle`, `Patrol`, `Chase`, `Search`, `Flee`, `Return`, `Talk`; transitions with conditions), evaluated on a 10 Hz tick (d)
+- Perception: sight cone (range 15 m (d), half-angle 30° (d)) + line-of-sight raycast against Chapter 09 colliders (blocking layers are data); detection meter filling over 0.5 s (d); hearing via noise events (position + radius) on the Chapter 01 `EventBus` (`NPCSeesPlayer`, `NPCHeardNoise`); ≤ 1 raycast per NPC per tick (d)
+- Decision-making by utility scoring (0–1 per transition, weights in the NPC asset, tunable in the editor)
+
+Out of scope (explicitly not in this issue):
+
+- Behaviour trees (the later phase, Chapter 12a §12a.2)
+- Pathfinding itself (Issue 44) — this issue decides *where to go*, Issue 44 computes *how to get there*
+- Dialogue content (a Chapter 12 script, triggered from the `Talk` state)
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Implement `NPCSystem`, `NPCAgent` and the FSM data format
+- [ ] Implement sight (cone + LOS raycast + detection meter) and hearing (noise events)
+- [ ] Implement utility-scored transitions on the 10 Hz tick
+
+### Acceptance Criteria
+
+- [ ] An NPC in `Patrol` spots the player inside its sight cone with a clear line of sight and transitions to `Chase`; out of sight, the detection meter drains
+- [ ] A noise event inside hearing range moves the NPC to `Search` at the noise position
+- [ ] Utility weights change behaviour without a code change (same FSM, different weights, different NPC)
+- [ ] All previous tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 06, Issue 20, Issue 23, Issue 24. Blocks: Issue 45, Issue 48.
+
+### Labels
+
+`phase-10a`, `area:ai`, `type:feature`
+
+### Story Points
+
+13
+
+### Test / Verification Steps
+
+1. `./gradlew test --tests '*Npc*'` — passes
+2. Scripted: player crosses the sight cone — NPC transitions Patrol → Chase; player hides — meter drains, NPC returns
+3. Noise event behind a wall — NPC investigates the position (hearing works through the wall, sight does not)
+
+---
+
+## Issue 44 — [Phase 10a] NPC pathfinding: navmesh, Dijkstra/A*, terrain costs, avoidance
+
+### Title
+
+`[Phase 10a] NPC pathfinding: navmesh, Dijkstra/A*, terrain costs, avoidance`
+
+### Context / Goal
+
+NPCs that move through the level instead of through its walls (Chapter 12a §§12a.5–12a.7, 12a.10). The navigation layer: walkable surfaces, cheapest-path search, and steering for the last metre.
+
+### Scope
+
+In scope:
+
+- Navmesh generation in-house from level geometry (walkable = slope below the Chapter 09 character-controller max slope, clearance above NPC height), built at import, stored as `assets/nav/<level>.navmesh`; no navmesh library is named or assumed — generation quality is proven by the prototype in this issue
+- Dijkstra's algorithm and A* implemented in-house in `ai.pathfinding` on the same graph (nodes + weighted edges), with a grid graph adapter (consumed by click-to-move, Issue 19) and a navmesh graph adapter; A* uses an admissible heuristic (Euclidean / octile distance); dynamic replanning from the current position, rate-limited to once per second per NPC (d)
+- Steering: seek, flee, avoidance (short raycast ahead, steer around within 2 m (d)), separation; stuck detector (no progress for 3 s (d) → replan, then give up and return to patrol)
+- `TerrainCostProvider` interface — terrain (Issue 31) implements it when it exists; flat cost works before then
+
+Out of scope (explicitly not in this issue):
+
+- Behaviour trees, dialogue
+- Flying/swimming navigation (navmesh is walkable surfaces only)
+- A navmesh library or external dependency — if an evaluation finds one, it is recorded in an ADR, not silently assumed
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Implement navmesh generation + the test level (corridor, doorway, staircase, blocked passage)
+- [ ] Implement Dijkstra and A* on the same graph (grid + navmesh graph adapters), with the cost-equality test
+- [ ] Implement steering behaviours and the stuck detector
+- [ ] Implement the `TerrainCostProvider` interface
+
+### Acceptance Criteria
+
+- [ ] A* returns the same cost as Dijkstra on the same graph (A* expands fewer nodes; if it returns a cheaper path, one of them is wrong)
+- [ ] Navmesh routes through the door and up the stairs, and never through the blocked passage
+- [ ] An NPC steers around a box pushed into its path and never penetrates a wall by > 1 cm (the Chapter 09 tolerance)
+- [ ] All previous tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 06, Issue 20. Blocks: Issue 19, Issue 45.
+
+### Labels
+
+`phase-10a`, `area:ai`, `type:feature`
+
+### Story Points
+
+13
+
+### Test / Verification Steps
+
+1. `./gradlew test --tests '*Pathfind*'` — passes (A* vs Dijkstra cost equality)
+2. Generate the navmesh for the test level — routes verified through door/stairs, none through the blockage
+3. Push a box into an NPC's path — NPC steers around it, no wall penetration
+
+---
+
+## Issue 45 — [Phase 10a] NPC behaviours in game: patrol/track/flee, integration
+
+### Title
+
+`[Phase 10a] NPC behaviours in game: patrol/track/flee, integration`
+
+### Context / Goal
+
+The behaviours a player actually sees (Chapter 12a §§12a.8, 12a.12): patrol, chase, search, return, flee, talk. This issue wires Issues 43–44 into the game, on rigged characters (Issues 46–48).
+
+### Scope
+
+In scope:
+
+- Patrol: waypoint loop (positions in the NPC asset, editable in the editor), pause at each waypoint (2 s (d)), idle clip
+- Tracking (chase): path re-requested every 1 s (d) while the player is visible; `Search` at the last seen position, then `Return` to patrol; fleeing to the farthest waypoint / scripted safe point; `Talk` on Interact within 2 m (d) via a Chapter 12 script event
+- Integration: NPC drives animation clips (Chapter 11) on its rig (Issues 46–48); dialogue is a Chapter 12 script
+
+Out of scope (explicitly not in this issue):
+
+- Behaviour trees (later phase)
+- A dialogue system (dialogue is a Chapter 12 script)
+- Learning/adaptation across sessions (beyond Chapter 16 save data)
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Implement patrol, chase/search/return, flee, talk
+- [ ] Wire NPC actions to animation clips and rigs
+
+### Acceptance Criteria
+
+- [ ] The shadow scenario end-to-end (Chapter 12a §12a.12): patrol → chase around the central table (not through it) → lose the player behind a pillar → search → return to patrol; no wall penetration > 1 cm
+- [ ] All previous tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 23, Issue 24, Issue 43, Issue 44. Blocks: None.
+
+### Labels
+
+`phase-10a`, `area:ai`, `type:feature`
+
+### Story Points
+
+5
+
+### Test / Verification Steps
+
+1. `./gradlew test --tests '*Npc*'` — passes
+2. Scripted shadow scenario — completes, no wall penetration, budgets hold (d, recorded as diagnostics)
+
+---
+
+## Issue 46 — [Phase 9a] Skeleton & rigging: bones/joints, auto/semi-auto rig, skinning
+
+### Title
+
+`[Phase 9a] Skeleton & rigging: bones/joints, auto/semi-auto rig, skinning`
+
+### Context / Goal
+
+Every 3D character gets a skeleton and a rig — built by the engine, not by hand (Chapter 11a §§11a.2–11a.4). Tinu cannot model a skeleton by hand; that is the premise, not a footnote. No external rigging library is named: auto-rigging is in-house, gated by the prototype in this issue.
+
+### Scope
+
+In scope:
+
+- Skeleton asset format (`skeleton.json`, versioned): bones (name, parent, bind-pose transform, length), joints with rotation limits; humanoid naming vocabulary (`root`, `hips`, `spine`, `chest`, `neck`, `head`, `shoulder.L/R`, `upperArm.L/R`, `forearm.L/R`, `hand.L/R`, `thigh.L/R`, `shin.L/R`, `foot.L/R`); quadruped vocabulary defined in the implementation
+- Automatic rigging: T-pose/A-pose mesh, proportion rules (shoulder ~87% of height, hip ~52%, knee ~28% — indicative (d)), symmetry check (asymmetric mesh = named error), skinning weights by distance-to-bone with smooth falloff, normalised to 1 per vertex, max 4 bones per vertex; self-check (every vertex weighted, no bone empty, skeleton inside mesh bounds) + rig-quality score
+- Semi-automatic rigging: editor skeleton overlay (drag joints, add joints, template rigs — humanoid, quadruped, bird — scaled to mesh bounds); corrections stored as joint overrides, never erased by re-running the auto-rigger; below-threshold rigs open in the semi-automatic view ('needs manual review', never shipped silently)
+- Skinning weights ownership (this issue); playback stays in Chapter 11 (§11.4: GPU linear blend skinning, 32-bone cap)
+
+Out of scope (explicitly not in this issue):
+
+- Facial rigging (a separate, later system)
+- Muscle/soft-tissue simulation, motion-capture import, cloth/hair on the rig
+- Automatic rigging of non-T-pose meshes (import error, stated)
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Implement the skeleton asset format + naming vocabularies
+- [ ] Implement the auto-rigger + self-check + rig-quality score
+- [ ] Implement the semi-automatic editor (joint drag, templates, overrides)
+- [ ] Implement skinning-weight export (max 4 bones/vertex, normalised)
+
+### Acceptance Criteria
+
+- [ ] Auto-rig passes the self-check on all three test models (humanoid, quadruped, modeller-built boxy character)
+- [ ] Every vertex's weights sum to 1.0 within 1e-4; a mesh with more than 32 bones is split or rejected with a named error
+- [ ] A user corrects a bad auto-rig in the semi-automatic view in under 5 minutes
+- [ ] All previous tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 22, Issue 23. Blocks: Issue 47, Issue 48, Issue 49.
+
+### Labels
+
+`phase-9a`, `area:rigging`, `type:feature`
+
+### Story Points
+
+13
+
+### Test / Verification Steps
+
+1. `./gradlew test --tests '*Rig*'` — passes (weight normalisation, self-check)
+2. Auto-rig the three test models — self-check passes, rig-quality scores recorded
+3. Manually correct a bad auto-rig — under 5 minutes, overrides survive a re-run
+
+---
+
+## Issue 47 — [Phase 9a] IK + retargeting: two-bone IK, skeleton retargeting
+
+### Title
+
+`[Phase 9a] IK + retargeting: two-bone IK, skeleton retargeting`
+
+### Context / Goal
+
+Feet on stairs, hands on handles, one walk cycle for many characters (Chapter 11a §§11a.5–11a.6). Inverse kinematics and retargeting — named algorithms, implemented in-house, no library claimed.
+
+### Scope
+
+In scope:
+
+- Two-bone analytic IK (arms/legs): elbow/knee angle from the law of cosines, pole direction as rig data; IK target unreachable within joint limits clamps to the closest reachable pose and reports it
+- Retargeting: bone mapping by name (the Chapter 11a vocabulary), rotations copied, translations scaled by bone-length ratio, root motion scaled by leg-length ratio, foot-contact events re-timed if stride differs by > 10% (d); unmapped bones keep bind pose + WARN at import
+
+Out of scope (explicitly not in this issue):
+
+- Procedural animation / ragdoll (Chapter 09 / Phase 8B Jolt work, not this issue)
+- Motion matching, facial animation
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Implement two-bone analytic IK with pole direction
+- [ ] Implement retargeting (mapping, scaling, foot-contact re-timing)
+
+### Acceptance Criteria
+
+- [ ] IK reaches a lantern-height target within 1 cm (d)
+- [ ] A walk cycle retargeted onto a different-proportioned skeleton preserves foot contacts within 1 cm (d)
+- [ ] All previous tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 23, Issue 46. Blocks: Issue 48, Issue 49.
+
+### Labels
+
+`phase-9a`, `area:rigging`, `type:feature`
+
+### Story Points
+
+13
+
+### Test / Verification Steps
+
+1. `./gradlew test --tests '*Ik*'` — passes (known target → hand-computed elbow angle)
+2. Retarget the walk cycle to a taller/shorter skeleton — foot contacts preserved within 1 cm (d)
+3. IK target beyond reach — clamps to the closest pose and reports, no crash
+
+---
+
+## Issue 48 — [Phase 9a] Rigging integration: animation + NPC/AI, editor rig tools
+
+### Title
+
+`[Phase 9a] Rigging integration: animation + NPC/AI, editor rig tools`
+
+### Context / Goal
+
+The rig as the contract between animation, rigging, and NPC/AI (Chapter 11a §11a.7): Chapter 11 samples clips onto bones, Chapter 11a builds the bones and weights, Chapter 12a drives them. This issue proves the three chapters work together, and gives the editor its rig view.
+
+### Scope
+
+In scope:
+
+- Editor rig view: bones as lines, joints as spheres, skinning weights as a heatmap on the mesh (a bad rig is seen, not inferred from a broken walk)
+- NPC drives the rig: patrol walk clip on a rigged character (Issue 45), IK reach for a lantern (Issue 47)
+- Animation clips on rigged characters end-to-end (imported glTF rig + modeller-built rig + voice-generated rig once Issue 49 exists)
+
+Out of scope (explicitly not in this issue):
+
+- New IK algorithms (Issue 47) or new rigging methods (Issue 46)
+- Facial rigging
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Implement the editor rig view (bones, joints, weight heatmap)
+- [ ] Wire NPC actions to rigged characters
+- [ ] End-to-end: rigged character walks, reaches, and patrols
+
+### Acceptance Criteria
+
+- [ ] The shadow patrols with a rigged walk cycle and reaches for a lantern via IK
+- [ ] A rig problem is visible in the editor rig view before it is visible in the walk
+- [ ] All Phase 0–10 tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 43, Issue 46, Issue 47. Blocks: None.
+
+### Labels
+
+`phase-9a`, `area:rigging`, `type:feature`
+
+### Story Points
+
+8
+
+### Test / Verification Steps
+
+1. `./gradlew test --tests '*Rig*'` — passes
+2. Shadow scenario (Issue 45) on the rigged character — completes with feet on the floor
+3. Break a weight assignment deliberately — the heatmap shows it before the walk does
+
+---
+## Issue 49 — [Voice] Dictation pipeline + verify/accept loop
+
+### Title
+
+`[Voice] Dictation pipeline + verify/accept loop`
+
+### Context / Goal
+
+Tinu dictates what he wants to make — what object or character — and the engine builds it (Chapter 14 §14.11). Stretch, after Windows ships. This issue is the pipeline: voice → text → intent → generated mesh, plus the verify/accept loop for dictated characters: auto-rigged, basically textured, and verified by a human before it can ship (Chapter 11a). The verify/accept loop is the safety rule of the whole voice feature. No separate modelling agent: the engine itself does it.
+
+### Scope
+
+In scope:
+
+- Capture: explicit recording only (push-to-talk button / record toggle in the editor dictation panel — never ambient listening; microphone permission is the user's, per OS)
+- Speech-to-text spike (first task, gates the rest): evaluate STT engines on-device vs cloud, Romanian **and** English on the same engine, offline behaviour, licence/cost — record the choice (or the rejection) in an ADR. No STT library, cloud service, or model is named in this plan until that spike reports
+- Intent parser (in-house, rule-based): transcript → generation parameters (type, size, material, pose) from the modeller's own catalogue of types/materials + a synonym table; an unrecognised word is a named error ('I did not understand "gazebo" — known types are …'), never a hallucinated object. No large language model is claimed or required
+- Generation: parameters drive the modeller's procedural generation (primitives + Chapter 14 rules for objects; body-plan template + proportions for characters); the result is a **draft entity** in the editor, never auto-added to the shipped scene
+- Auto-rig the dictated character (Issue 46) + walk-cycle preview in the editor (Issue 47 retargeting) so the rig is checked before acceptance
+- Basic textures from the Chapter 13 catalogue (procedural wood/brick/metal, or a flat colour where no texture exists — 'basic' means never untextured, not beautifully textured)
+- Editor verify/edit/Accept/Discard flow: the draft is highlighted; the user inspects (scale, proportions, rig check), edits with the normal modeller tools, and presses Accept (it becomes a normal asset) or Discard (deleted; the dictation + parameters are logged so a repeated failure is visible). A generated object the user has not accepted cannot ship — enforced by the scene file, not by convention
+
+Out of scope (explicitly not in this issue):
+
+- Photorealistic generation; voice-driven animation or scripting ('make him dance' is not a v1 command)
+- Voice control of the editor beyond the dictation panel
+- A cloud dependency promised — if the chosen STT engine needs the network, the plan says so and the offline behaviour (dictation unavailable, editor unaffected) is specified here
+- Photorealistic textures; voice-driven animation/scripting
+- Auto-accepting generated objects into a shipped scene
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Run the STT spike (Romanian + English, on-device vs cloud, licence/cost) and record the choice in an ADR
+- [ ] Write the 10-phrase-per-language test list (English + Romanian) that the acceptance criteria use
+- [ ] Implement capture (push-to-talk) + the dictation panel
+- [ ] Implement the rule-based intent parser + synonym table
+- [ ] Implement procedural generation from parameters (objects + character body-plans)
+- [ ] Wire auto-rig + walk-cycle preview into the dictation draft flow
+- [ ] Apply basic textures from the Chapter 13 catalogue
+- [ ] Implement Accept/Discard with discard logging and the cannot-ship-without-accept rule
+
+### Acceptance Criteria
+
+- [ ] STT spike demonstrates Romanian and English on the same engine, or the engine is rejected with reasons
+- [ ] 10 test phrases per language each produce the intended object/character type
+- [ ] An unrecognised word produces a named error, never a wrong object
+- [ ] A dictated character is auto-rigged and plays a walk cycle in the preview
+- [ ] No generated object reaches a shipped scene without an explicit Accept (test: a draft left unaccepted is absent from the saved scene file)
+- [ ] All previous tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 06, Issue 11, Issue 17, Issue 23, Issue 25, Issue 46, Issue 47. Blocks: None.
+
+### Labels
+
+`phase-14`, `area:voice`, `type:feature`, `stretch`
+
+### Story Points
+
+13
+
+### Test / Verification Steps
+
+1. Read the STT spike ADR — engine named with Romanian + English evidence, or rejected with reasons
+2. Dictate the 10-phrase test list per language — intended type produced each time
+3. Dictate an unknown word — named error, no object generated
+4. Dictate a character, Accept — rigged character in the scene, walk cycle plays
+5. Dictate a character, leave the draft unaccepted, save — the saved scene file contains no trace of it
+6. Discard a draft — the dictation + parameters are in the log
+
+---
+
 ## Point totals (summation check)
 
+Non-spike issues (05–41, 43–49): 5 + 8 + 13 + 13 + 21 + 8 + 13 + 13 + 8 + 13 + 13 + 8 + 8 + 8 + 8 + 13 + 8 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 8 + 13 + 8 + 13 + 13 + 8 + 8 + 13 + 8 + 13 + 13 + 5 + 13 + 13 + 8 + 13 = **494**.
 
-Feature issues (05–43, review refs 01–28 with splits): 5 + 8 + 13 + 13 + 21 + 8 + 13 + 13 + 8 + 13 + 13 + 8 + 13 + 8 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 8 + 8 + 8 + 8 + 13 + 13 + 8 + 8 + 13 + 8 + 8 = **442**.
+Stretch issues (Issues 25–32, 36–39, 49): 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 8 + 8 + 13 = **159**.
 
-Stretch issues (Issues 25–27, 28–29, 30–31, 32, 37–40): 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 8 + 8 = **146**.
+Shippable core: 494 − 159 = **335 points across 31 issues** (Issues 05–24, 33–35, 40–41, 43–48).
 
-Shippable core: 442 − 146 = **296 points across 27 issues** (Issues 05–24, 33–36, 41–43).
-
-Spike issues (01–04): 3 + 3 + 3 + 3 = **12 points** (not counted in the 442). Grand total including spikes: **454 points**.
-
-All point values are Fibonacci only (1, 2, 3, 5, 8, 13, 21); no issue exceeds 21. Dependency check: every 'Blocked by' entry points to a lower-numbered issue (verified by script during generation; re-check before creating issues).
+Spike issues (01–04, 42): 3 + 3 + 3 + 3 + 8 = **20 points** (not counted in the 494). Grand total including spikes: **514 points**.
