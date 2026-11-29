@@ -6,19 +6,19 @@
 >
 > **Counts (verified by summation — see 'Point totals' at the end): 49 issues = 5 spike issues (S1–S4, Issues 01–04, plus Issue 42, the iOS decision spike) + 44 non-spike issues (Issues 05–41, 43–49). The 44 non-spike issues total 494 story points. The shippable core is 335 points across 31 issues; stretch is 159 points across 13 issues; spike total is 20 points (12 + 8); grand total 514 points.**
 >
-> **How the counts changed:** the first review's arithmetic (442 feature / 296 core) counted Issue 42, a spike, inside the feature totals. Restated honestly (second review, AP-1): non-spike 434, core 288 across 26 issues. Then 8 issues were added at Tinu's request — NPC/AI (34 points, core), skeleton/rigging (34 points, core), voice-dictation generation (21 points, stretch) — and the Iteration 1 fix round merged two pairs of issues (34+35 and 50+51, old numbering) into one 13-point issue each and re-priced Issues 17, 19 and 21 to 8 points each, giving the counts above (new numbering: NPC/AI 43–45, rigging 46–48, voice 49).
+> **How the counts changed:** the first review's arithmetic (442 feature / 296 core) counted Issue 42, a spike, inside the feature totals. Restated honestly (second review, AP-1): non-spike 434, core 288 across 26 issues. Then 8 issues were added at Tinu's request — NPC/AI (44–46, 34 points at the time, core), skeleton/rigging (47–49, 34 points, core), voice-dictation generation (50–51, 21 points at the time, stretch) — and the Iteration 1 fix round merged two pairs of issues (34+35 and 50+51, old numbering) into one 13-point issue each and re-priced Issues 17, 19 and 21 to 8 points each, giving 497 non-spike / 338 core / 159 stretch / 517 grand. The Iteration 2 fix round then re-priced Issue 45 (NPC behaviours) from 8 to 5 points, giving the counts above (new numbering: NPC/AI 43–45 = 31 points, rigging 46–48 = 34 points, voice 49 = 13 points).
 >
 > **'Blocks' means direct only:** 'Blocks' is exactly the inverse of 'Blocked by' (immediate downstream issues only, never transitive). If 'Blocks' and 'Blocked by' disagree, 'Blocked by' wins and 'Blocks' is fixed.
 >
 > **Do not silently edit a point value.**
 >
-> The engine-plan total does not include this file. `ENGINE_PLAN.md` is 57,816 words (wc -w).
+> The engine-plan total does not include this file. `ENGINE_PLAN.md` is 57,764 words (wc -w).
 
 ## Issue map
 
 | Issue | Review ref | Title (short) | Points | Labels |
 |---|---|---|---|---|
-| 01 | S1 | [Spike] LuaJ 3.0.2: debug-hook sandbox, Lua 5.2 limits, luajava exclusion | 3 | `phase-10`, `area:scripting`, `type:spike` |
+| 01 | S1 | [Spike] LuaJ 3.0.1: debug-hook sandbox, Lua 5.2 limits, luajava exclusion | 3 | `phase-10`, `area:scripting`, `type:spike` |
 | 02 | S2 | [Spike] jolt-jni by Stephen Gold: coordinates, native loading, minimal physics scene | 3 | `phase-8`, `area:physics`, `type:spike` |
 | 03 | S3 | [Spike] RenderBackend interface: DesktopGL vs GLES split, shader-version isolation | 3 | `phase-2`, `area:renderer`, `type:spike` |
 | 04 | S4 | [Spike] imgui-java evaluation: proven immediate-mode toolkit vs in-house UI | 3 | `phase-7`, `area:ui`, `type:spike` |
@@ -51,7 +51,7 @@
 | 31 | 22b | [Terrain] (b) Procedural + biomes + editor tools + LOD | 13 | `phase-14`, `area:terrain`, `type:feature`, `stretch` |
 | 32 | 23 | [Vegetation] Vegetation generator: rules by place, instancing, LOD, wind sway | 13 | `phase-14`, `area:vegetation`, `type:feature`, `stretch` |
 | 33 | 24 | [Phase 12] Save/load, English + Romanian, accessibility | 8 | `phase-12`, `area:save-i18n-a11y`, `type:feature` |
-| 34 | 25a | [Phase 13] Profiler overlay + budgets + CI matrix + release checklist | 13 | `phase-13`, `area:profiling-ci`, `type:feature` |
+| 34 | 25a+25b | [Phase 13] Profiler overlay + budgets + CI matrix + release checklist | 13 | `phase-13`, `area:profiling-ci`, `type:feature` |
 | 35 | 26 | [Phase 14] Publishing: Windows desktop package (ZIP first, no Java required) | 8 | `phase-14`, `area:publishing`, `type:feature` |
 | 36 | 27a | [Android] (a) GLES backend + #version 300 es shaders | 13 | `phase-14`, `area:publishing`, `type:feature`, `stretch`, `needs-spike` |
 | 37 | 27b | [Android] (b) Module, Activity, lifecycle, GPU re-upload | 13 | `phase-14`, `area:publishing`, `type:feature`, `stretch` |
@@ -74,22 +74,22 @@
 
 ---
 
-## Issue 01 — [Spike] LuaJ 3.0.2: debug-hook sandbox, Lua 5.2 limits, luajava exclusion
+## Issue 01 — [Spike] LuaJ 3.0.1: debug-hook sandbox, Lua 5.2 limits, luajava exclusion
 
 ### Title
 
-`[Spike] LuaJ 3.0.2: debug-hook sandbox, Lua 5.2 limits, luajava exclusion`
+`[Spike] LuaJ 3.0.1: debug-hook sandbox, Lua 5.2 limits, luajava exclusion`
 
 ### Context / Goal
 
-LuaJ is the plan's scripting choice (Chapter 12) but was adopted with no version. LuaJ 3.0.2 (March 2019) implements Lua 5.2 only, so the sandbox design must be proved against the real library before any game logic depends on it.
+LuaJ is the plan's scripting choice (Chapter 12) but was adopted with no version. LuaJ 3.0.1 (April 2015) implements Lua 5.2 only, so the sandbox design must be proved against the real library before any game logic depends on it.
 
 ### Scope
 
 In scope:
 
-- Prove or disprove that LuaJ 3.0.2 exposes a usable debug hook for an instruction limit (100,000 instructions)
-- Confirm Lua 5.2 limits (no `//`, no bitwise *operators* (`bit32` library only), no `goto`) and their impact on the Script API
+- Prove or disprove that LuaJ 3.0.1 exposes a usable debug hook for an instruction limit (100,000 instructions)
+- Confirm Lua 5.2 limits (no `//`, no bitwise *operators* (`bit32` library only)) and their impact on the Script API
 - Confirm `luajava` can be excluded from the sandbox
 
 Out of scope (explicitly not in this issue):
@@ -101,7 +101,7 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Add `org.luaj:luaj-jse:3.0.2` to a spike branch and run a minimal Lua script
+- [ ] Add `org.luaj:luaj-jse:3.0.1` to a spike branch and run a minimal Lua script
 - [ ] Attempt an instruction-limit via the debug hook; record success or failure with code
 - [ ] Attempt to load `luajava` from inside the sandbox; record whether exclusion holds
 - [ ] Record the verdict in `docs/decisions/0009-scripting.md` (adopt LuaJ, or re-estimate Issue 24 from scratch)
@@ -270,7 +270,7 @@ Blocked by: None. Blocks: Issue 08, Issue 36.
 
 ### Context / Goal
 
-Chapter 08 proposes building a full immediate-mode widget set in-house without evaluating imgui-java (a Java Dear ImGui binding on LWJGL). This spike evaluates it first (review S-3).
+Chapter 08 proposes building a full immediate-mode widget set in-house without evaluating imgui-java (a Java Dear ImGui binding on LWJGL). This spike evaluates it first (review S4).
 
 ### Scope
 
@@ -362,7 +362,7 @@ If an item is not listed, it is out of scope.
 ### Acceptance Criteria
 
 - [ ] A stranger reaches a running triangle from a clean checkout in < 15 minutes following only the README
-- [ ] `./gradlew test` passes; unit layer runs in < 5 s; golden tests pass within the documented tolerance (≤ 4 / 0.1% placeholder, to calibrate on the CI runner — Chapter 24 §24.5)
+- [ ] `./gradlew test` passes; unit layer runs in < 5 s; golden tests pass within the documented tolerance (≤ 4 / 0.1% placeholder, to calibrate on the CI runner — EP §1.2.3)
 - [ ] Clean exit logs zero leaked GPU resources; corrupt settings file falls back to defaults, no crash
 - [ ] CI green
 
@@ -1015,7 +1015,7 @@ In scope:
 - Package `input`: `InputManager` (GLFW callbacks → queue → per-frame drain; pressed/released true for exactly one frame; press+release of the same key within one frame still sets `wasPressed` for exactly one frame)
 - `ActionMap` (actions, not keys), `InputBinding` types, default map in `config/default-bindings.json`
 - Dead zones (radial default 0.15, range 0–0.50), response curves, per-device calibration (`config/input-calibration.json`, by joystick GUID, rest-offset + max deflection), trigger dead zone, mouse sensitivity + invert-Y
-- Remapping UI (click-to-rebind, conflict dialog Swap/Replace/Cancel, Escape cancels and is never bindable), profiles Default / Left-handed (a saved remap) / Accessible + custom profiles
+- Remapping UI (click-to-rebind, conflict dialog Swap/Replace/Cancel, Escape cancels and is never bindable), profiles Default / Accessible + custom profiles; 'Left-handed' is a saved remap, not a profile (EP §6.6)
 - Focus/capture rules, hot-plug toasts, physical-key (not character) bindings for AZERTY correctness; rumble one-call API `rumble(strength, seconds)`
 
 Out of scope (explicitly not in this issue):
@@ -1164,6 +1164,7 @@ If an item is not listed, it is out of scope.
 - [ ] Implement `ScreenManager` and all screens
 - [ ] Implement HUD, keyboard/gamepad/mouse navigation and focus model
 - [ ] Implement fonts, i18n fallback and theme
+- [ ] Replace `ui-minimal` in the editor with the Chapter 08 widget set and delete package `ui.minimal`
 
 ### Acceptance Criteria
 
@@ -1282,7 +1283,7 @@ In scope:
 
 - Isometric: orthographic projection, yaw 45°, pitch 35.264° (true iso) with a 2:1 dimetric option (elevation 26.565°, not 30°), ortho size 4–30 m (wheel, centred on cursor ground point), 90° Q/E rotation steps, WASD pan with 1 m dead-zone follow + look-ahead
 - Click-to-move consuming the shared A* implementation (Issue 44, grid graph adapter) and click-to-interact (orthographic ray construction), HUD prompt switching
-- Top-down (orthographic, 90° pitch); cutaway tools (ROOF tag fade — Chapter 15 cutaway tools; ROOF is a tag, not a collision layer — the layer-6 numbering is defined in Issue 20 and is not a dependency of this issue — camera-side wall fade to 30%, X-ray toggle in editor)
+- Top-down (orthographic, 90° pitch); cutaway tools (ROOF tag fade — Chapter 15 cutaway tools; ROOF is a tag, not a collision layer — camera-side wall fade to 30%, X-ray toggle in editor)
 
 Out of scope (explicitly not in this issue):
 
@@ -1345,10 +1346,10 @@ Correct, deterministic, debuggable physics for the shapes the example game needs
 
 In scope:
 
-- ADR 0008 (build-vs-buy: custom first; jolt-jni by Stephen Gold as the gated long-term 3D target; JBullet rejected — dead since 2010; dyn4j deleted unless a 2D mode is planned)
+- ADR 0008 (build-vs-buy: custom first; jolt-jni by Stephen Gold as the gated long-term 3D target; JBullet rejected — the original project is unmaintained (last release October 2010; ports Bullet 2.72, 2008); a maintenance fork exists (stephengold jbullet 1.0.3, June 2024) but the verdict is unchanged: jolt-jni 8.0.0 is the physics binding; dyn4j deleted unless a 2D mode is planned)
 - `PhysicsWorld` interface (`BodyDef`, `Box/Sphere/Capsule/PlaneShape`, `CollisionEvent`, `RaycastHit`), custom solver: sweep-and-prune broadphase, sequential impulses + Baumgarte, Coulomb friction, restitution ≤ 0.9, sleeping, fixed 60 Hz accumulator + render interpolation, determinism rules
 - Capsule–capsule and capsule–box narrowphase specified (a capsule is not just 'a swept sphere')
-- Layers/masks (32 layers, `config/physics-layers.json`, editor matrix, WARN for a body colliding with nothing; layer 6 ROOF is a cutaway tag, not a collision layer); fixed + hinge joints (minimal); kill plane y = −50
+- Layers/masks (32 layers, `config/physics-layers.json`, editor matrix, WARN for a body colliding with nothing; ROOF is a cutaway tag, not a collision layer); fixed + hinge joints (minimal); kill plane y = −50
 - Capsule character controller (ground check, 45° slope limit, 0.3 m step-up, coyote time 0.1 s, jump, slide); editor physics debug view
 
 Out of scope (explicitly not in this issue):
@@ -1416,7 +1417,7 @@ In scope:
 
 - `ParticleSystem` / `ParticleEmitter` / `ParticleEffect` (JSON, modules: emission shape, velocity, lifetime, size/colour curves, forces, collision, rotation, sub-emitters, trails); struct-of-arrays + pooling; CPU-simulation + instanced-render backend first, transform-feedback backend as the upgrade; compute shaders deferred (need OpenGL 4.3)
 - Rendering: camera-facing quads, flipbook UVs, radix-sort back-to-front for transparent (key: distance quantised to 1 cm buckets; skipped for additive), soft particles (depth fade), overdraw budget (≤ 30% screen additive at 1080p)
-- Forces (gravity, drag, wind via `WindProvider`, curl-noise turbulence, attractors), collision modes (none / ground plane / physics world — physics-world mode capped to a named particle count)
+- Forces (gravity, drag, wind via `WindProvider`, curl-noise turbulence, attractors), collision modes (none / ground plane / physics world — physics-world mode capped to 100 particles per frame)
 - LOD bands as per-effect defaults (FULL < 15 m, REDUCED 15–40 m, OFF > 40 m/off-screen)
 - The five *Lantern Hall* effects (flame, dust motes, collect burst, rain splash, shadow dissolve), as JSON effects
 
@@ -1557,7 +1558,7 @@ In scope:
 
 Out of scope (explicitly not in this issue):
 
-- Two-bone leg IK (CUT — it was gated on terrain, which lands after animation)
+- Two-bone IK (Issue 47, Chapter 11a — not in this issue)
 - Retargeting, motion matching (later phases)
 
 If an item is not listed, it is out of scope.
@@ -1617,7 +1618,7 @@ Level logic in small hot-reloadable scripts; a bad script can never crash the en
 
 In scope:
 
-- ADR 0009 (Lua via LuaJ 3.0.2, Lua 5.2 only; Java/JavaScript/Kotlin rejected as scripting languages; visual scripting later, compiling to Lua)
+- ADR 0009 (Lua via LuaJ 3.0.1, Lua 5.2 only; Java/JavaScript/Kotlin rejected as scripting languages; visual scripting later, compiling to Lua)
 - `Script` component + `ScriptingSystem` (lifecycle `onStart`/`onUpdate`/`onInteract`/`onTriggerEnter`, fixed frame order after input, before physics); Script API v1 (`self`, `Game.setFlag`/`Game.getFlag` — generalised, lantern counting stays in `game.lua` — `Audio`, `Particles`, `Input` read-only, `Scene`, `Log`, `Time`, `Math`), argument validation with Lua errors + 'did you mean' hints
 - Hot reload (file watcher; state preserved for plain data fields — tables/functions/coroutines stated in the implementation; compile failure keeps the old script running with file/line/column in the editor console)
 - Sandbox (no `os`/`io`/arbitrary `require`/reflection/filesystem/network; `luajava` excluded; instruction limit only if the spike proved the debug hook; budgets 1 ms/script, 5 ms total, 1,000-key `self` cap are (d) placeholders)
@@ -1626,7 +1627,7 @@ In scope:
 Out of scope (explicitly not in this issue):
 
 - Visual scripting in this issue
-- A Lua version beyond 5.2 (LuaJ 3.0.2 is Lua 5.2 only)
+- A Lua version beyond 5.2 (LuaJ 3.0.1 is Lua 5.2 only)
 
 If an item is not listed, it is out of scope.
 
@@ -1681,27 +1682,27 @@ Blocked by: Issue 01, Issue 06, Issue 14, Issue 21, Issue 22, Issue 23. Blocks: 
 
 ### Context / Goal
 
-A beginner can draw a rectangle and push/pull it into a box, with SketchUp-like inference, in minutes (Chapter 14, 14A only as a stretch goal). Stretch until the game ships (§6.3).
+A beginner can draw a rectangle and push/pull it into a box, with SketchUp-like inference, in minutes (Chapter 14, 14A only as a stretch goal). Stretch until the game ships (Chapter 19).
 
 ### Scope
 
 In scope:
 
 - Modeller mode in the editor (shared viewport, undo stack, asset database); native format `assets/models/<name>.model.json`
-- Tools: Select, Line (auto-face on closed coplanar loop), Rectangle, Circle, Arc, Push/Pull (drag or type distance, push-through cuts holes — the geometry engine / B-rep kernel / CSG library is named by spike before this sub-phase starts), Move (arrow-key axis lock), Rotate, Scale, Eraser, Tape Measure
+- Tools: Select, Line (auto-face on closed coplanar loop), Rectangle, Circle, Arc, Push/Pull (drag or type distance, push-through cuts holes — the geometry engine / B-rep kernel / CSG library is named by the spike evaluation inside this issue before this sub-phase starts), Move (arrow-key axis lock), Rotate, Scale, Eraser, Tape Measure
 - Inference (endpoint/midpoint/face-centre/on-face/on-edge/parallel/perpendicular/intersection, coloured lines + dots + tooltips, Shift-lock), length/angle snapping, Measurements box (VCB), status-bar text for every tool
 - Navigation: middle-drag orbit, Shift+middle-drag pan, wheel zoom toward cursor, Shift+Z zoom extents, origin axes + 1 m grid; axis colours in the engine's Y-up convention (X red, Y green up, Z blue)
 
 Out of scope (explicitly not in this issue):
 
 - 14B/14C (Issues 26–27)
-- A B-rep kernel chosen without a spike
+- A B-rep kernel chosen without that evaluation
 
 If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Name the geometry engine (B-rep/CSG) by spike; record it
+- [ ] Name the geometry engine (B-rep/CSG) by the evaluation inside this issue; record it
 - [ ] Implement the modeller mode and the drawing tools
 - [ ] Implement inference, snapping and the Measurements box
 - [ ] Implement modeller navigation
@@ -1827,7 +1828,7 @@ In scope:
 
 Out of scope (explicitly not in this issue):
 
-- Vegetation as a packaging dependency (fixed — see Dependencies)
+- Vegetation as a packaging dependency
 - Uncompressed textures in the shipped bundle
 
 If an item is not listed, it is out of scope.
@@ -1881,7 +1882,7 @@ Blocked by: Issue 22, Issue 26. Blocks: None.
 
 ### Context / Goal
 
-06:00 is a sunrise, 23:00 is night — from real time, date, and latitude/longitude (Chapter 21, daylight half). Stretch; beyond fog + procedural sky, weather is a second game's feature set.
+Sunrise and sunset follow the date — 06:00 is a sunrise in June, still night in December; 23:00 is night — from real time, date, and latitude/longitude (Chapter 21, daylight half). Stretch; beyond fog + procedural sky, weather is a second game's feature set.
 
 ### Scope
 
@@ -1890,7 +1891,7 @@ In scope:
 - Solar position from date + time + lat/lon using the NREL Solar Position Algorithm (SPA, published accuracy ±0.0003° — cited by name/source/accuracy in code + ADR, unit-tested against its published worked examples); defaults Glasgow 55.86° N, 4.25° W (to verify); the directional sun light takes direction/colour/intensity from the computation; `timeScale` (0 frozen / 1× / 60× / 600×)
 - Colour-temperature curves by elevation (2000 K sunrise → 6500 K noon, black-body conversion tested at 2000/4000/6500 K), exposure driven by elevation + cloud cover, hemisphere ambient light, shadow-camera bounds widening at low sun
 - Procedural sky dome (gradient + sun disc + glow), moon disc + phase (simplified lunar model, plausibility only) + faint blue moonlight, procedural star field (~2,000 stars, fades in below −6°), clouds as a cheap scrolling-noise layer only (raymarched/volumetric layer CUT)
-- Editor Time of Day panel (24-hour dial, date + lat/lon fields, time-scale slider, Play, presets Sunrise 06:00 / Noon / Sunset / Midnight 23:00, read-only elevation/azimuth/temperature; persistence — scene file vs settings — stated in the implementation)
+- Editor Time of Day panel (24-hour dial, date + lat/lon fields, time-scale slider, Play, presets 06:00 / 12:00 / 18:00 / 23:00, read-only elevation/azimuth/temperature; persistence — scene file vs settings — stated in the implementation)
 
 Out of scope (explicitly not in this issue):
 
@@ -2019,7 +2020,7 @@ Terrain that is a real place, with the right height — import half (Chapter 22)
 In scope:
 
 - Real-data import (editor dialog: lat/lon rectangle, source choice, licence + attribution shown *before* downloading): SRTM elevation (licence verified and recorded first; voids filled by interpolation and flagged as hatched overlay), OSM for roads/water/land-use overlays (ODbL, attribution in the shipped game where required). Import is design-time only; the game ships the imported heightmap asset, never a live download
-- Heightmap pipeline: reprojection to local coordinates (projection library named by spike, error documented beyond ~10 km), resampling, 16-bit PNG storage (`assets/terrain/*.heightmap`, round-trip error < 0.1 m), chunking (256² vertices, shared border row, no cracks), physics height query (bilinear, half-res collision option)
+- Heightmap pipeline: reprojection to local coordinates (projection library named by the spike evaluation inside this issue, error documented beyond ~10 km), resampling, 16-bit PNG storage (`assets/terrain/*.heightmap`, round-trip error < 0.1 m), chunking (256² vertices, shared border row, no cracks), physics height query (bilinear, half-res collision option)
 - Cached test SRTM tile in the repo with a licence statement *in the repo* for that tile
 
 Out of scope (explicitly not in this issue):
@@ -2031,7 +2032,7 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Name the projection library by spike; record it
+- [ ] Name the projection library by the spike evaluation inside this issue; record it
 - [ ] Implement SRTM/OSM import with the licence-before-download rule
 - [ ] Implement the heightmap pipeline (16-bit PNG, chunking, physics query)
 - [ ] Add the cached test SRTM tile with its licence statement
@@ -2219,7 +2220,7 @@ Stop, come back a week later, and continue — in English or Romanian, with keyb
 In scope:
 
 - Saves: `save-slot-<n>.json` (`engine-save`, versioned), 3 manual slots + autosave (on lantern collect + level transition), contents (level, player transform, collected lantern *ids*, elapsed + best time, settings snapshot separate; random-seed state only if Chapter 09 defines a seed-state format — otherwise deleted); OS user-data location (to verify per OS); atomic write + one `.bak` generation; corrupt save → backup → new game, each with a WARN
-- Localisation: `I18n.tr(key)` everywhere, `assets/i18n/en.json` + `ro.json`, placeholders (reorderable), Romanian plurals (one: 1; few: 0 and 2–19 per CLDR — 0 takes the *few* form; other: the rest), language setting (OS locale on first run, live switch, no restart), SDF atlas covering Latin Extended-A; CI coverage report failing below 100% on **release branches / milestone tags only** (not every push)
+- Localisation: `I18n.tr(key)` everywhere, `assets/i18n/en.json` + `ro.json`, placeholders (reorderable), Romanian plurals (one: 1; few: n = 0 or n % 100 = 1..19 per CLDR — so 101–119 are few; other: the rest, including 100 and 200), language setting (OS locale on first run, live switch, no restart), SDF atlas covering Latin Extended-A; CI coverage report failing below 100% on **release branches / milestone tags only** (not every push)
 - Accessibility: captions for gameplay audio cues, colour-blind modes as a post-process colour filter (one implementation — deuteranopia/protanopia/tritanopia, never colour-only identification), UI scale 100/125/150%, high-contrast theme, reduced motion (no head bob/shake/pop, honours OS setting where exposed — check owned by this phase), hold-to-toggle, full remapping (Issue 15), visual shadow-proximity indicator
 
 Out of scope (explicitly not in this issue):
@@ -2276,7 +2277,7 @@ Blocked by: Issue 06, Issue 15, Issue 17. Blocks: None.
 
 ### Context / Goal
 
-Performance is a number with a name (Chapter 17). A minimal profiler (frame-time graph + per-system timings, no CI gating) lands in Phase 2 in practice; this issue is the overlay + budget definitions, the CI matrix, and the release checklist. It does not list 'all tasks 01–24' as a dependency — it lists the CI jobs it actually gates.
+Performance is a number with a name (Chapter 17). A minimal profiler (frame-time graph + per-system timings, no CI gating) lands in Phase 2 in practice; this issue is the overlay + budget definitions, the CI matrix, and the release checklist.
 
 ### Scope
 
@@ -2293,7 +2294,6 @@ In scope:
 Out of scope (explicitly not in this issue):
 
 - CI gating on budgets before the reference hardware exists
-- A performance gate on shared runners
 - Gating packaging on 'all tasks 01–24'
 - A performance gate on shared GitHub runners without a named runner
 
@@ -2307,13 +2307,13 @@ If an item is not listed, it is out of scope.
 - [ ] Implement the CI matrix (Ubuntu/Windows/macOS) with the jobs above
 - [ ] Write `docs/release-checklist.md` and execute it once end-to-end for a milestone tag
 - [ ] Create `docs/estimates.md`
-- [ ] At the M0 re-estimate (`docs/estimates.md`), re-price the 13-point issues first, starting with Issue 09 (21 points, at the cap, carrying IBL 2B-ii)
+- [ ] At the M0 re-estimate (`docs/estimates.md`), re-price the largest issues first, starting with Issue 09 (21 points, at the cap, carrying IBL 2B-ii), then the 13-point issues
 - [ ] Write the macOS/OpenGL note
 
 ### Acceptance Criteria
 
 - [ ] Profiler numbers are recorded as diagnostics against an external measurement (within 10% is the target once the reference hardware exists; until then, no threshold — see Scope)
-- [ ] A deliberately introduced 5 ms render sleep fails the performance test (the test is proven to catch regressions)
+- [ ] A deliberately introduced 5 ms render sleep fails the performance test once budgets are baselined (until then it records the regression as a trend — see §17.2a) (the test is proven to catch regressions)
 - [ ] CI green on all three OSes (or the macOS/OpenGL note records the documented exception — §17.2a)
 - [ ] All previous tests still pass
 
@@ -2342,7 +2342,7 @@ Blocked by: Issue 08. Blocks: Issue 35, Issue 36, Issue 40.
 1. `./gradlew test --tests '*Profil*'` — passes
 2. Press F3 in-game — overlay shows frame graph, per-system table and worst frame
 3. Read `docs/reference-hardware.md` — a real machine is named
-4. Introduce a deliberate 5 ms render sleep — performance test fails
+4. Introduce a deliberate 5 ms render sleep — performance test fails (once budgets are baselined; until then it records the regression as a trend)
 5. Remove it — CI green on Ubuntu, Windows and macOS
 6. Execute `docs/release-checklist.md` once end-to-end for a milestone tag
 
@@ -2384,7 +2384,7 @@ If an item is not listed, it is out of scope.
 ### Acceptance Criteria
 
 - [ ] Clean machine (no Java): extract the ZIP, run the game, save — all clean (uninstall is delete-the-folder; MSI install/uninstall is the first-public-release check, not Phase 14)
-- [ ] A texture painted in the modeller is found compressed in the shipped bundle with no manual step (moved here from Issue 27 — this issue owns the in-bundle check)
+- [ ] A texture imported via the Issue 07 pipeline is found compressed in the shipped bundle with no manual step (no modeller required; this issue owns the in-bundle check)
 - [ ] Package is built from green tests only
 - [ ] All previous tests still pass
 
@@ -3274,7 +3274,6 @@ Out of scope (explicitly not in this issue):
 - Photorealistic generation; voice-driven animation or scripting ('make him dance' is not a v1 command)
 - Voice control of the editor beyond the dictation panel
 - A cloud dependency promised — if the chosen STT engine needs the network, the plan says so and the offline behaviour (dictation unavailable, editor unaffected) is specified here
-- Photorealistic textures; voice-driven animation/scripting
 - Auto-accepting generated objects into a shipped scene
 
 If an item is not listed, it is out of scope.
