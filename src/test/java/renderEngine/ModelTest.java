@@ -1,17 +1,13 @@
 package renderEngine;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Pure-Java tests for Model. No OpenGL context needed.
- * These should still pass after the LWJGL upgrade, apart from
- * the JUnit 4 -> JUnit 5 import change.
+ * Migrated from JUnit 4 to JUnit 5 (Jupiter).
  */
-@RunWith(JUnit4.class)
 public class ModelTest {
 
     @Test

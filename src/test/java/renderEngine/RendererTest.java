@@ -1,19 +1,17 @@
 package renderEngine;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Renderer calls OpenGL directly, so it cannot be tested without
  * a window / GL context. This test locks in the clear colour
  * instead, using reflection, so it still runs headless.
+ * Migrated from JUnit 4 to JUnit 5 (Jupiter).
  */
-@RunWith(JUnit4.class)
 public class RendererTest {
 
     @Test

@@ -1,16 +1,14 @@
 package constants;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.Test;
 
 import static constants.AttributeList.POSITIONS;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Created by tynut on 12/09/2016.
+ * Migrated from JUnit 4 to JUnit 5 (Jupiter).
  */
-@RunWith(JUnit4.class)
 public class AttributeListTest {
 
     @Test

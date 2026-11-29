@@ -4,15 +4,18 @@ import renderEngine.Model;
 
 import static loader.Loader.cleanMemory;
 import static loader.Loader.createModel;
-import static org.lwjgl.opengl.Display.isCloseRequested;
 import static renderEngine.RenderManager.closeDisplay;
 import static renderEngine.RenderManager.createDisplay;
+import static renderEngine.RenderManager.isCloseRequested;
 import static renderEngine.RenderManager.updateDisplay;
 import static renderEngine.Renderer.clearScreen;
 import static renderEngine.Renderer.draw;
 
 /**
  * Created by tynut on 10/09/2016.
+ * LWJGL 3.4.1: only the source of isCloseRequested changed.
+ * It now comes from RenderManager (GLFW) instead of
+ * org.lwjgl.opengl.Display, which does not exist in LWJGL 3.
  */
 public class Main {
 
