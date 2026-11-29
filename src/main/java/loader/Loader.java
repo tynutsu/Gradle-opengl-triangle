@@ -55,5 +55,7 @@ public class Loader {
         // remove all tracked vaos and vbos
         vaos.forEach(vao -> glDeleteVertexArrays(vao));
         vbos.forEach(vbo -> glDeleteBuffers(vbo));
+        // delete the shader program created by Renderer.draw()
+        renderEngine.Renderer.cleanUp();
     }
 }

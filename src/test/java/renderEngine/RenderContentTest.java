@@ -54,11 +54,13 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * element at a point: the centre of the triangle, a point inside
  * near a vertex, and points outside it.</p>
  *
- * <p>The triangle has no shader or colour of its own in this app, so
- * the test does not check for a specific triangle colour. It checks
- * the shape: points inside the triangle must NOT be the clear
- * colour, points outside it must still BE the clear colour, and
- * the whole picture must match the golden image.</p>
+ * <p>The triangle is painted white by the minimal shader in
+ * {@code Renderer} (OpenGL 3.2 core profile has no default shader,
+ * so without it nothing would draw at all). The test does not check
+ * for a specific triangle colour. It checks the shape: points inside
+ * the triangle must NOT be the clear colour, points outside it must
+ * still BE the clear colour, and the whole picture must match the
+ * golden image.</p>
  *
  * <p>Only one test in this class, on purpose: GLFW can only be
  * initialised and terminated once per process in a reliable way,
