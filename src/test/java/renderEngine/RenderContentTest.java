@@ -155,6 +155,7 @@ public class RenderContentTest {
             try {
                 if (window != NULL) {
                     Loader.cleanMemory();
+                    Renderer.cleanUp();
                 }
             } finally {
                 if (window != NULL) {

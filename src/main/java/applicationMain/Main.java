@@ -8,6 +8,7 @@ import static renderEngine.RenderManager.closeDisplay;
 import static renderEngine.RenderManager.createDisplay;
 import static renderEngine.RenderManager.isCloseRequested;
 import static renderEngine.RenderManager.updateDisplay;
+import static renderEngine.Renderer.cleanUp;
 import static renderEngine.Renderer.clearScreen;
 import static renderEngine.Renderer.draw;
 
@@ -37,6 +38,7 @@ public class Main {
         }
 
         cleanMemory();
+        cleanUp();
         closeDisplay();
     }
 }

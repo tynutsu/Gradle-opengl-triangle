@@ -24,14 +24,14 @@ public class Renderer {
     // glDrawArrays draws nothing. This minimal program paints the
     // triangle white. The GLSL lives in files under
     // src/main/resources/shaders/ - only the classpath paths are here,
-    // no shader source is hardcoded in Java. The program is created
-    // lazily on the first draw, so headless tests that never draw (and
-    // never create a GL context) are unaffected, and it is deleted
-    // by cleanUp().
+    // no shader source is hardcoded in Java. The program itself is
+    // owned by ShaderManager (renderEngine): it is created lazily on
+    // the first draw, so headless tests that never draw (and never
+    // create a GL context) are unaffected, and it is deleted by
+    // cleanUp(), called by Main before the window is destroyed.
+    private static final String TRIANGLE_SHADER = "triangle";
     private static final String VERTEX_SHADER_PATH = "/shaders/triangle.vert";
     private static final String FRAGMENT_SHADER_PATH = "/shaders/triangle.frag";
-
-    private static ShaderProgram shader;
 
     public static void clearScreen() {
         glClearColor(RED, GREEN, BLUE, ALPHA);
@@ -39,21 +39,15 @@ public class Renderer {
     }
 
     public static void draw(Model model) {
-        if (shader == null) {
-            shader = new ShaderProgram(VERTEX_SHADER_PATH, FRAGMENT_SHADER_PATH);
-        }
-        shader.use();
+        ShaderManager.getProgram(TRIANGLE_SHADER, VERTEX_SHADER_PATH, FRAGMENT_SHADER_PATH).use();
         glBindVertexArray(model.getVao());
         glEnableVertexAttribArray(POSITIONS);
         glDrawArrays(GL_TRIANGLES, 0, model.getTotalVertices());
         glDisableVertexAttribArray(POSITIONS);
     }
 
-    /** Deletes the shader program. Call while the GL context is still current. */
+    /** Deletes every shader program via ShaderManager. Call while the GL context is still current. */
     public static void cleanUp() {
-        if (shader != null) {
-            shader.cleanUp();
-            shader = null;
-        }
+        ShaderManager.cleanUp();
     }
 }
