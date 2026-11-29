@@ -1,8 +1,12 @@
 package renderEngine;
 
 import loader.Loader;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL;
 
@@ -13,18 +17,18 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MAJOR;
 import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MINOR;
 import static org.lwjgl.glfw.GLFW.GLFW_FALSE;
-import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_PROFILE;
+import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
 import static org.lwjgl.glfw.GLFW.GLFW_VISIBLE;
 import static org.lwjgl.glfw.GLFW.glfwCreateWindow;
 import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
@@ -62,14 +66,32 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * still BE the clear colour, and the whole picture must match the
  * golden image.</p>
  *
- * <p>Only one test in this class, on purpose: GLFW can only be
- * initialised and terminated once per process in a reliable way,
- * so one hidden window per test run keeps it simple.</p>
+ * <p>Aspect ratios: the test is parameterized over three fixed
+ * window sizes — 16:9 (512x288), 4:3 (512x384) and square 1:1
+ * (256x256). The window size is fixed by the test, never taken
+ * from the machine it runs on, so the same run means the same
+ * thing on a 16:9 laptop, a 4:3 display or a square window.
+ * The triangle itself is defined in NDC (normalised device
+ * coordinates), so its shape in NDC is identical at every aspect
+ * ratio; only the pixel coordinates change. Point checks are
+ * therefore written in NDC and converted to pixels per case
+ * (see {@link #pixelX(double, int)} / {@link #pixelY(double, int)}),
+ * never hardcoded as pixels. Each size has its own golden image,
+ * compared only against a frame of that same size.</p>
+ *
+ * <p>GLFW is initialised once for the whole class
+ * ({@code @BeforeAll}) and terminated once
+ * ({@code @AfterAll}); each parameterized case creates and
+ * destroys its own hidden window. GLFW init/terminate per case
+ * is unreliable, so it is deliberately not done per case.</p>
  *
  * <p>Headless machines: this test needs a display. On Linux CI run
  * it under {@code xvfb-run} (see NOTES.md). If GLFW cannot start,
  * the test is skipped with an assumption, not failed, so the rest
- * of the suite still runs.</p>
+ * of the suite still runs. Likewise, if the golden image for a
+ * given size is not committed yet, that case is skipped, not
+ * failed — the point checks for that case have already run by
+ * then, so the shape is still verified.</p>
  *
  * <p>The screenshot uses plain Java {@code ImageIO} on purpose, so
  * no extra dependency is needed. LWJGL's STB
@@ -86,8 +108,6 @@ public class RenderContentTest {
             +0.00f, +0.66f, +0.0f
     };
 
-    private static final int SIZE = 256;
-
     // Renderer.clearScreen() uses RED 0.12, GREEN 0.00, BLUE 0.97,
     // ALPHA 1.00. As 8-bit values: 0.12 * 255 = 31, 0.97 * 255 = 247.
     // A tolerance of 2 covers rounding differences between drivers.
@@ -102,25 +122,54 @@ public class RenderContentTest {
     // drivers rasterise slightly differently) before the test fails.
     private static final double MAX_MISMATCH_FRACTION = 0.005;
 
-    private static final String GOLDEN_RESOURCE = "/renderEngine/golden-triangle.png";
-    private static final Path GOLDEN_SOURCE_PATH =
-            Paths.get("src/test/resources/renderEngine/golden-triangle.png");
-    private static final Path ACTUAL_PATH =
-            Paths.get("build/test-screenshots/render-content-actual.png");
+    private static boolean glfwInitialised;
 
-    @Test
-    void triangleMatchesGoldenImageAndExpectedPoints() throws Exception {
+    @BeforeAll
+    static void initGlfwOnce() {
+        // Record, don't assume here: each case assumes this itself,
+        // so a missing display skips the cases instead of failing
+        // the whole class setup.
+        glfwInitialised = glfwInit();
+    }
+
+    @AfterAll
+    static void terminateGlfwOnce() {
+        if (glfwInitialised) {
+            glfwTerminate();
+        }
+    }
+
+    /**
+     * Fixed window sizes, one case per aspect ratio.
+     * Arguments: label, width, height, golden-file suffix.
+     */
+    static Stream<Arguments> aspectRatios() {
+        return Stream.of(
+                Arguments.of("16:9", 512, 288, "16x9"),
+                Arguments.of("4:3", 512, 384, "4x3"),
+                Arguments.of("1:1", 256, 256, "1x1")
+        );
+    }
+
+    @ParameterizedTest(name = "{0} {1}x{2}")
+    @MethodSource("aspectRatios")
+    void triangleMatchesGoldenImageAndExpectedPoints(String label, int width, int height,
+                                                     String suffix) throws Exception {
+        // Skip, don't fail, if there is no display to open.
+        assumeTrue(glfwInitialised,
+                "GLFW could not initialise (no display). "
+                        + "On headless Linux run the tests with xvfb-run.");
+
+        String goldenResource = "/renderEngine/golden-triangle-" + suffix + ".png";
+        Path goldenSourcePath =
+                Paths.get("src/test/resources/renderEngine/golden-triangle-" + suffix + ".png");
+        Path actualPath =
+                Paths.get("build/test-screenshots/render-content-actual-" + suffix + ".png");
+
         long window = NULL;
-        boolean glfwInitialised = false;
         ByteBuffer frame = null;
 
         try {
-            // Skip, don't fail, if there is no display to open.
-            glfwInitialised = glfwInit();
-            assumeTrue(glfwInitialised,
-                    "GLFW could not initialise (no display). "
-                            + "On headless Linux run the tests with xvfb-run.");
-
             // Same context hints as the upgraded RenderManager:
             // OpenGL 3.2, core profile, forward compatible.
             glfwDefaultWindowHints();
@@ -130,13 +179,13 @@ public class RenderContentTest {
             glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
             glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
 
-            window = glfwCreateWindow(SIZE, SIZE, "RenderContentTest", NULL, NULL);
+            window = glfwCreateWindow(width, height, "RenderContentTest " + label, NULL, NULL);
             assumeTrue(window != NULL,
-                    "GLFW could not create a window (no display). "
+                    "GLFW could not create a " + width + "x" + height + " window (no display). "
                             + "On headless Linux run the tests with xvfb-run.");
             glfwMakeContextCurrent(window);
             GL.createCapabilities();
-            glViewport(0, 0, SIZE, SIZE);
+            glViewport(0, 0, width, height);
 
             Model model = Loader.createModel(POSITIONS);
 
@@ -147,11 +196,12 @@ public class RenderContentTest {
             // Capture the whole framebuffer, not just a few pixels.
             // glReadPixels counts from the bottom-left corner.
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            frame = BufferUtils.createByteBuffer(SIZE * SIZE * 4);
-            glReadPixels(0, 0, SIZE, SIZE, GL_RGBA, GL_UNSIGNED_BYTE, frame);
+            frame = BufferUtils.createByteBuffer(width * height * 4);
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, frame);
         } finally {
             // Clean up while the context is still current, then
-            // destroy the window and shut GLFW down.
+            // destroy the window. GLFW itself is terminated once,
+            // in @AfterAll, not here.
             try {
                 if (window != NULL) {
                     Loader.cleanMemory();
@@ -161,9 +211,6 @@ public class RenderContentTest {
                 if (window != NULL) {
                     glfwDestroyWindow(window);
                 }
-                if (glfwInitialised) {
-                    glfwTerminate();
-                }
             }
         }
 
@@ -172,44 +219,71 @@ public class RenderContentTest {
         assertTrue(frame != null, "Framebuffer should have been captured before cleanup");
 
         // --- Explicit point checks, like Playwright at a point ---
-        // Pixel (x, y) maps to NDC ((x + 0.5) / 128 - 1, (y + 0.5) / 128 - 1).
-        assertInside(frame, 128, 128, "centre of the triangle, NDC (0, 0)");
-        assertInside(frame, 128, 192, "near the top vertex, NDC (0, 0.5)");
-        assertInside(frame, 64, 64, "near the base-left vertex, NDC (-0.5, -0.5)");
-        assertOutside(frame, 5, 5, "bottom-left corner, outside the triangle");
-        assertOutside(frame, 250, 250, "top-right corner, outside the triangle");
-        assertOutside(frame, 128, 250, "above the top vertex, NDC (0, 0.95)");
+        // All points are written in NDC and converted to pixels for
+        // this case's width/height, so the same logical points are
+        // checked at every aspect ratio. NDC (-1, -1) is the
+        // bottom-left corner, (1, 1) the top-right, (0, 0) the centre.
+        assertInside(frame, width, height, 0.0, 0.0, "centre of the triangle, NDC (0, 0)");
+        assertInside(frame, width, height, 0.0, 0.5, "near the top vertex, NDC (0, 0.5)");
+        assertInside(frame, width, height, -0.5, -0.5, "near the base-left vertex, NDC (-0.5, -0.5)");
+        assertOutside(frame, width, height, -0.95, -0.95, "bottom-left corner, outside the triangle");
+        assertOutside(frame, width, height, 0.95, 0.95, "top-right corner, outside the triangle");
+        assertOutside(frame, width, height, 0.0, 0.95, "above the top vertex, NDC (0, 0.95)");
 
-        // --- Screenshot / golden-image check ---
-        BufferedImage actual = frameToImage(frame);
-        Files.createDirectories(ACTUAL_PATH.getParent());
-        ImageIO.write(actual, "png", ACTUAL_PATH.toFile());
+        // --- Screenshot / golden-image check, per size ---
+        BufferedImage actual = frameToImage(frame, width, height);
+        Files.createDirectories(actualPath.getParent());
+        ImageIO.write(actual, "png", actualPath.toFile());
 
         if (Boolean.getBoolean("updateGolden")) {
-            Files.createDirectories(GOLDEN_SOURCE_PATH.getParent());
-            ImageIO.write(actual, "png", GOLDEN_SOURCE_PATH.toFile());
+            Files.createDirectories(goldenSourcePath.getParent());
+            ImageIO.write(actual, "png", goldenSourcePath.toFile());
             return; // golden regenerated; nothing to compare against yet
         }
 
-        BufferedImage golden = readGoldenImage();
-        compareToGolden(actual, golden);
+        BufferedImage golden = readGoldenImage(goldenResource, goldenSourcePath, actualPath);
+        compareToGolden(actual, golden, width, height);
     }
 
-    private static void assertInside(ByteBuffer frame, int x, int y, String where) {
-        assertFalse(isClearColour(pixelAt(frame, x, y)),
+    /**
+     * NDC x (-1 left, +1 right) to a pixel column. The centre of
+     * pixel x covers NDC ((x + 0.5) / width * 2 - 1), so the inverse
+     * is x = (ndcX + 1) / 2 * width - 0.5, rounded to the nearest pixel.
+     */
+    private static int pixelX(double ndcX, int width) {
+        return (int) Math.round((ndcX + 1.0) / 2.0 * width - 0.5);
+    }
+
+    /**
+     * NDC y (-1 bottom, +1 top) to a pixel row, counting from the
+     * bottom as glReadPixels does. Same formula as {@link #pixelX},
+     * with the height instead of the width.
+     */
+    private static int pixelY(double ndcY, int height) {
+        return (int) Math.round((ndcY + 1.0) / 2.0 * height - 0.5);
+    }
+
+    private static void assertInside(ByteBuffer frame, int width, int height,
+                                     double ndcX, double ndcY, String where) {
+        int x = pixelX(ndcX, width);
+        int y = pixelY(ndcY, height);
+        assertFalse(isClearColour(pixelAt(frame, width, x, y)),
                 "Pixel at (" + x + ", " + y + ") (" + where + ") should not be "
                         + "the clear colour - it is inside the triangle");
     }
 
-    private static void assertOutside(ByteBuffer frame, int x, int y, String where) {
-        assertTrue(isClearColour(pixelAt(frame, x, y)),
+    private static void assertOutside(ByteBuffer frame, int width, int height,
+                                      double ndcX, double ndcY, String where) {
+        int x = pixelX(ndcX, width);
+        int y = pixelY(ndcY, height);
+        assertTrue(isClearColour(pixelAt(frame, width, x, y)),
                 "Pixel at (" + x + ", " + y + ") (" + where + ") should still be "
                         + "the clear colour - it is outside the triangle");
     }
 
     /** One pixel from the captured framebuffer, as {r, g, b, a}, 0-255. */
-    private static int[] pixelAt(ByteBuffer frame, int x, int y) {
-        int i = (y * SIZE + x) * 4;
+    private static int[] pixelAt(ByteBuffer frame, int width, int x, int y) {
+        int i = (y * width + x) * 4;
         return new int[]{
                 frame.get(i) & 0xFF,
                 frame.get(i + 1) & 0xFF,
@@ -219,12 +293,12 @@ public class RenderContentTest {
     }
 
     /** Converts the bottom-origin GL framebuffer to a top-origin image. */
-    private static BufferedImage frameToImage(ByteBuffer frame) {
-        BufferedImage image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
-        for (int imageY = 0; imageY < SIZE; imageY++) {
-            int glY = SIZE - 1 - imageY;
-            for (int x = 0; x < SIZE; x++) {
-                int[] p = pixelAt(frame, x, glY);
+    private static BufferedImage frameToImage(ByteBuffer frame, int width, int height) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        for (int imageY = 0; imageY < height; imageY++) {
+            int glY = height - 1 - imageY;
+            for (int x = 0; x < width; x++) {
+                int[] p = pixelAt(frame, width, x, glY);
                 int argb = (p[3] << 24) | (p[0] << 16) | (p[1] << 8) | p[2];
                 image.setRGB(x, imageY, argb);
             }
@@ -232,32 +306,34 @@ public class RenderContentTest {
         return image;
     }
 
-    /** Loads the stored golden image, or skips the test until it exists. */
-    private static BufferedImage readGoldenImage() throws Exception {
-        try (InputStream in = RenderContentTest.class.getResourceAsStream(GOLDEN_RESOURCE)) {
-            // Skip, don't fail, until the golden image is added.
-            // TODO: remove this skip once golden-triangle.png is committed.
-            assumeTrue(in != null, "Golden image not found on the test classpath: " + GOLDEN_RESOURCE
-                        + ". The rendered frame was saved to " + ACTUAL_PATH
+    /** Loads the stored golden image for this size, or skips the case until it exists. */
+    private static BufferedImage readGoldenImage(String goldenResource, Path goldenSourcePath,
+                                                 Path actualPath) throws Exception {
+        try (InputStream in = RenderContentTest.class.getResourceAsStream(goldenResource)) {
+            // Skip, don't fail, until the golden image for this size is added.
+            // TODO: remove this skip once the golden images are committed.
+            assumeTrue(in != null, "Golden image not found on the test classpath: " + goldenResource
+                        + ". The rendered frame was saved to " + actualPath
                         + " - check it looks right, then run once with "
                         + "-DupdateGolden=true to store it as the golden image, "
-                        + "or copy the actual PNG to " + GOLDEN_SOURCE_PATH);
+                        + "or copy the actual PNG to " + goldenSourcePath);
             BufferedImage golden = ImageIO.read(in);
-            assertTrue(golden != null, "Golden image could not be read: " + GOLDEN_RESOURCE);
+            assertTrue(golden != null, "Golden image could not be read: " + goldenResource);
             return golden;
         }
     }
 
     /** Pixel-by-pixel compare with a small tolerance for drivers. */
-    private static void compareToGolden(BufferedImage actual, BufferedImage golden) {
-        assertTrue(golden.getWidth() == SIZE && golden.getHeight() == SIZE,
-                "Golden image must be " + SIZE + "x" + SIZE + " but is "
+    private static void compareToGolden(BufferedImage actual, BufferedImage golden,
+                                        int width, int height) {
+        assertTrue(golden.getWidth() == width && golden.getHeight() == height,
+                "Golden image must be " + width + "x" + height + " but is "
                         + golden.getWidth() + "x" + golden.getHeight());
 
         int mismatched = 0;
         int maxDiff = 0;
-        for (int y = 0; y < SIZE; y++) {
-            for (int x = 0; x < SIZE; x++) {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
                 int a = actual.getRGB(x, y);
                 int g = golden.getRGB(x, y);
                 int diff = Math.max(
@@ -272,15 +348,15 @@ public class RenderContentTest {
             }
         }
 
-        double fraction = (double) mismatched / (SIZE * SIZE);
+        double fraction = (double) mismatched / (width * height);
         assertTrue(fraction <= MAX_MISMATCH_FRACTION,
                 "Rendered frame differs from the golden image: "
-                        + mismatched + " of " + (SIZE * SIZE) + " pixels differ "
+                        + mismatched + " of " + (width * height) + " pixels differ "
                         + "by more than " + CHANNEL_TOLERANCE + " per channel "
                         + "(" + String.format("%.2f", fraction * 100) + "%, "
                         + "allowed " + (MAX_MISMATCH_FRACTION * 100) + "%), "
                         + "largest channel difference " + maxDiff + ". "
-                        + "See the actual screenshot at " + ACTUAL_PATH
+                        + "See the actual screenshot in build/test-screenshots"
                         + ". If the new picture is correct, regenerate the "
                         + "golden image with -DupdateGolden=true.");
     }
