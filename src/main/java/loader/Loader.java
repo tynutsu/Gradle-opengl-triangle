@@ -32,6 +32,7 @@ public class Loader {
         // create Vertex Array Objects and keep track of it
         int vaoID = glGenVertexArrays();
         vaos.add(vaoID);
+        GpuResourceTracker.register("VAO", vaoID);
         glBindVertexArray(vaoID);
         // create buffer data
         FloatBuffer vboData = createFloatBuffer(positions.length);
@@ -40,6 +41,7 @@ public class Loader {
         // create buffer object and keep track of it
         int vboID = glGenBuffers();
         vbos.add(vboID);
+        GpuResourceTracker.register("VBO", vboID);
 
         // bind the vbo to the array buffer, put the positions data in the right attributes list and store it in the vao
         glBindBuffer(GL_ARRAY_BUFFER, vboID);
@@ -53,7 +55,15 @@ public class Loader {
 
     public static void cleanMemory() {
         // remove all tracked vaos and vbos
-        vaos.forEach(vao -> glDeleteVertexArrays(vao));
-        vbos.forEach(vbo -> glDeleteBuffers(vbo));
+        vaos.forEach(vao -> {
+            glDeleteVertexArrays(vao);
+            GpuResourceTracker.unregister("VAO", vao);
+        });
+        vbos.forEach(vbo -> {
+            glDeleteBuffers(vbo);
+            GpuResourceTracker.unregister("VBO", vbo);
+        });
+        vaos.clear();
+        vbos.clear();
     }
 }

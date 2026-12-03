@@ -1,0 +1,7 @@
+{
+  "windowWidth": 1280,
+  "windowHeight": 720,
+  "windowTitle": "Joy Application Tester",
+  "vsync": true,
+  "logLevel": "INFO"
+}

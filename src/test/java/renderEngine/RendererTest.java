@@ -1,5 +1,6 @@
 package renderEngine;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
@@ -7,11 +8,12 @@ import java.lang.reflect.Field;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Renderer calls OpenGL directly, so it cannot be tested without
- * a window / GL context. This test locks in the clear colour
- * instead, using reflection, so it still runs headless.
+ * Unit layer: locks in the clear colour via reflection, so it runs
+ * headless. Renderer calls OpenGL directly and cannot be tested
+ * without a GL context. Fails if the clear colour changes.
  * Migrated from JUnit 4 to JUnit 5 (Jupiter).
  */
+@Tag("unit")
 public class RendererTest {
 
     @Test

@@ -1,13 +1,16 @@
 package renderEngine;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Pure-Java tests for Model. No OpenGL context needed.
+ * Unit layer: pure-Java tests for Model. No OpenGL context needed.
+ * Fails if Model stops storing or returning its VAO id / vertex count.
  * Migrated from JUnit 4 to JUnit 5 (Jupiter).
  */
+@Tag("unit")
 public class ModelTest {
 
     @Test

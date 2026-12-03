@@ -8,7 +8,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -22,28 +21,12 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MAJOR;
-import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MINOR;
-import static org.lwjgl.glfw.GLFW.GLFW_FALSE;
-import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
-import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
-import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_PROFILE;
-import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
-import static org.lwjgl.glfw.GLFW.GLFW_VISIBLE;
-import static org.lwjgl.glfw.GLFW.glfwCreateWindow;
-import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
-import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
-import static org.lwjgl.glfw.GLFW.glfwInit;
-import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
-import static org.lwjgl.glfw.GLFW.glfwTerminate;
-import static org.lwjgl.glfw.GLFW.glfwWindowHint;
 import static org.lwjgl.opengl.GL11.GL_PACK_ALIGNMENT;
 import static org.lwjgl.opengl.GL11.GL_RGBA;
 import static org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE;
 import static org.lwjgl.opengl.GL11.glFinish;
 import static org.lwjgl.opengl.GL11.glPixelStorei;
 import static org.lwjgl.opengl.GL11.glReadPixels;
-import static org.lwjgl.opengl.GL11.glViewport;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
 /**
@@ -86,7 +69,7 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * is unreliable, so it is deliberately not done per case.</p>
  *
  * <p>Headless machines: this test needs a display. On Linux CI run
- * it under {@code xvfb-run} (see NOTES.md). If GLFW cannot start,
+ * it under {@code xvfb-run} (see docs/testing.md). If GLFW cannot start,
  * the test is skipped with an assumption, not failed, so the rest
  * of the suite still runs. The golden images are committed now, so
  * a missing golden image fails the test instead of skipping it —
@@ -96,8 +79,11 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * no extra dependency is needed. LWJGL's STB
  * ({@code stbi_write_png}) would do the same job, but would need
  * the {@code lwjgl-stb} module added to {@code build.gradle}.</p>
+ * <p>Visual layer (ADR 0003): rendered pixels vs the golden PNGs.
+ * Fails if the triangle's shape or the rendered picture changes
+ * beyond the documented tolerance.</p>
  */
-@Tag("gl")
+@Tag("visual")
 public class RenderContentTest {
 
     // Same triangle Main draws.
@@ -128,14 +114,12 @@ public class RenderContentTest {
         // Record, don't assume here: each case assumes this itself,
         // so a missing display skips the cases instead of failing
         // the whole class setup.
-        glfwInitialised = glfwInit();
+        glfwInitialised = TestGlContext.init();
     }
 
     @AfterAll
     static void terminateGlfwOnce() {
-        if (glfwInitialised) {
-            glfwTerminate();
-        }
+        TestGlContext.terminate();
     }
 
     /**
@@ -171,20 +155,10 @@ public class RenderContentTest {
         try {
             // Same context hints as the upgraded RenderManager:
             // OpenGL 3.2, core profile, forward compatible.
-            glfwDefaultWindowHints();
-            glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
-            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-
-            window = glfwCreateWindow(width, height, "RenderContentTest " + label, NULL, NULL);
+            window = TestGlContext.createHiddenWindow(width, height, "RenderContentTest " + label);
             assumeTrue(window != NULL,
                     "GLFW could not create a " + width + "x" + height + " window (no display). "
                             + "On headless Linux run the tests with xvfb-run.");
-            glfwMakeContextCurrent(window);
-            GL.createCapabilities();
-            glViewport(0, 0, width, height);
 
             Model model = Loader.createModel(POSITIONS);
 
@@ -207,9 +181,7 @@ public class RenderContentTest {
                     Renderer.cleanUp();
                 }
             } finally {
-                if (window != NULL) {
-                    glfwDestroyWindow(window);
-                }
+                TestGlContext.destroyWindow(window);
             }
         }
 

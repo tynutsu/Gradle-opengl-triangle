@@ -1,9 +1,14 @@
 package renderEngine;
 
+import loader.GpuResourceTracker;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.lwjgl.opengl.GL20.GL_COMPILE_STATUS;
 import static org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER;
@@ -52,6 +57,8 @@ import static org.lwjgl.opengl.GL20.glUseProgram;
  */
 public class ShaderProgram {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(ShaderProgram.class);
+
     private final int programId;
 
     /**
@@ -68,6 +75,7 @@ public class ShaderProgram {
         int vertexShader = compileShader(GL_VERTEX_SHADER, loadSource(vertexShaderPath));
         int fragmentShader = compileShader(GL_FRAGMENT_SHADER, loadSource(fragmentShaderPath));
         programId = glCreateProgram();
+        GpuResourceTracker.register("program", programId);
         glAttachShader(programId, vertexShader);
         glAttachShader(programId, fragmentShader);
         // Must happen before glLinkProgram: this is the GLSL 150 /
@@ -81,6 +89,8 @@ public class ShaderProgram {
             throw new IllegalStateException(
                     "Failed to link shader program: " + glGetProgramInfoLog(programId));
         }
+        LOGGER.info("Compiled and linked shader program {} ({} + {})",
+                programId, vertexShaderPath, fragmentShaderPath);
         glDetachShader(programId, vertexShader);
         glDetachShader(programId, fragmentShader);
         glDeleteShader(vertexShader);
@@ -95,6 +105,7 @@ public class ShaderProgram {
     public void cleanUp() {
         glUseProgram(0);
         glDeleteProgram(programId);
+        GpuResourceTracker.unregister("program", programId);
     }
 
     /** Reads a shader file from the classpath, or fails with a clear message. */
