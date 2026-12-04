@@ -2,16 +2,19 @@
 
 A minimal Java 21 / LWJGL 3.4.1 OpenGL 3.2-era triangle
 (`#version 150 core`), the seed of a game engine. It opens a
-window, draws one white triangle, and exits cleanly. That is all
-it does — every later system (scene, rendering, editor, audio,
-physics) is built on top of this triangle, in phases, without
-breaking it. The full plan is in `docs/ENGINE_PLAN.md` and the
-step-by-step action plan in `docs/ACTION_PLAN.md`.
+window, loads a scene file, draws the triangle(s) in it, and
+exits cleanly. That is all it does — every later system
+(rendering, editor, audio, physics) is built on top of this
+triangle, in phases, without breaking it. The full plan is in
+`docs/ENGINE_PLAN.md` and the step-by-step action plan in
+`docs/ACTION_PLAN.md`.
 
 Verified starting point: `main` at
 `3f8d1b5efa89e64fae8e29e41b6fddcb1026900d` (30 November 2026).
 Phase 0 (foundations) was built on branch
-`feature/issue-05-phase-0-foundations` from that commit.
+`feature/issue-05-phase-0-foundations` from that commit. Phase 1
+(Scene & ECS) was built on branch `feature/issue-06-scene-ecs`
+from `main` at `e1a4cc8d` (the Issue 05 merge).
 
 ## Prerequisites
 
@@ -32,6 +35,7 @@ Phase 0 (foundations) was built on branch
 
 ```sh
 ./gradlew run
+./gradlew run --args="assets/scenes/three-triangles.scene.json"
 ```
 
 A window titled "Joy Application Tester" opens (1280×720 by
@@ -41,6 +45,11 @@ the window to exit. The run is logged to the console and to
 size, OpenGL version/vendor/renderer, shader compile results)
 and shutdown (frames rendered, elapsed time, leaked GPU
 resources, which must be zero).
+
+What is drawn comes from a scene file, not from code:
+`./gradlew run` loads `assets/scenes/triangle.scene.json`; pass
+a scene path as the first argument to load another one. The
+format is documented in `docs/scene-format.md`.
 
 Window size, title, vsync and log level come from
 `config/engine.json` (shipped defaults) and can be overridden in
@@ -74,6 +83,9 @@ the unit layer finishes in under 5 seconds.
 ├── config/
 │   ├── engine.json              # shipped defaults (window, vsync, log level)
 │   └── user-settings.json       # generated on first run, git-ignored
+├── assets/scenes/
+│   ├── triangle.scene.json      # default scene: one triangle
+│   └── three-triangles.scene.json # three triangles, three scales
 ├── docs/
 │   ├── ENGINE_PLAN.md           # the game-engine plan (Draft 2)
 │   ├── ACTION_PLAN.md           # the 49 issues, in order
@@ -81,14 +93,19 @@ the unit layer finishes in under 5 seconds.
 │   ├── testing.md               # test layers, golden images
 │   ├── lifecycle.md             # creation/destruction order, leak tracker
 │   ├── reference-hardware.md    # machines the triangle is verified on
-│   └── decisions/               # ADRs 0001–0003, 0010
+│   ├── scene-format.md          # .scene.json format and rules
+│   └── decisions/               # ADRs 0001–0004, 0010
 ├── src/main/java/
 │   ├── applicationMain/         # Main: entry point and game loop
 │   ├── constants/               # AttributeList (vertex attribute indices)
 │   ├── core/                    # Config, JSON loading
 │   ├── loader/                  # Loader (VAOs/VBOs), GpuResourceTracker
-│   └── renderEngine/            # RenderManager, Renderer, Model,
-│                                # ShaderManager, ShaderProgram
+│   ├── renderEngine/            # RenderManager, Renderer, Model,
+│   │                           # ShaderManager, ShaderProgram,
+│   │                           # PrimitiveMeshes
+│   └── scene/                   # Entity, Scene, System, SystemScheduler,
+│                                # TransformSystem, components,
+│                                # SceneSerializer, Vec3, Mat4
 ├── src/main/resources/
 │   ├── logback.xml              # console + rotating file logging
 │   └── shaders/                 # triangle.vert, triangle.frag (#version 150)
@@ -96,7 +113,8 @@ the unit layer finishes in under 5 seconds.
 └── src/test/resources/renderEngine/
     ├── golden-triangle-16x9.png # 512×288
     ├── golden-triangle-4x3.png  # 512×384
-    └── golden-triangle-1x1.png  # 256×256
+    ├── golden-triangle-1x1.png  # 256×256
+    └── golden-three-triangles-16x9.png # 512×288
 ```
 
 ## Versions

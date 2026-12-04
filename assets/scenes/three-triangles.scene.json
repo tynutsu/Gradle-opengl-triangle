@@ -1,0 +1,54 @@
+{
+  "format" : "engine-scene",
+  "formatVersion" : 1,
+  "name" : "Three Triangles",
+  "entities" : [ {
+    "id" : 1,
+    "name" : "Triangle_Left",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:triangle",
+        "material" : "material:white",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ -0.600000, 0.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 2,
+    "name" : "Triangle_Middle",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:triangle",
+        "material" : "material:white",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.500000, 0.500000, 0.500000 ]
+      }
+    }
+  }, {
+    "id" : 3,
+    "name" : "Triangle_Right",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:triangle",
+        "material" : "material:white",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.600000, 0.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 2.000000, 2.000000, 2.000000 ]
+      }
+    }
+  } ]
+}

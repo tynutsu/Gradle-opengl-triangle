@@ -1,0 +1,22 @@
+{
+  "format" : "engine-scene",
+  "formatVersion" : 1,
+  "name" : "Triangle",
+  "entities" : [ {
+    "id" : 1,
+    "name" : "Triangle",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:triangle",
+        "material" : "material:white",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  } ]
+}

@@ -75,6 +75,12 @@ test {
 // libraries (e.g. libXtst) that the AWT native libraries need.
 tasks.withType(Test).configureEach {
     systemProperty 'java.awt.headless', 'true'
+    // Forwarded so the golden tests' documented regeneration works:
+    // ./gradlew testVisual -DupdateGolden=true stores the rendered
+    // frame as the golden image. Gradle does not forward -D flags
+    // to test JVMs on its own, so without this the flag is silently
+    // ignored and the test fails on the missing golden instead.
+    systemProperty 'updateGolden', System.getProperty('updateGolden', 'false')
 }
 
 // ADR 0003: the test layers, each runnable on its own. `test` runs

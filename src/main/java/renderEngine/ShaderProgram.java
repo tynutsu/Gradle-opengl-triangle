@@ -101,6 +101,26 @@ public class ShaderProgram {
         glUseProgram(programId);
     }
 
+    /**
+     * Uploads a 4x4 column-major matrix to a {@code mat4} uniform
+     * (Phase 1: the entity world matrix, {@code modelMatrix} in the
+     * triangle shader). A uniform the shader does not declare
+     * (location -1) is silently ignored — the program is still
+     * usable without it. Call after {@link #use()}.
+     */
+    public void setMat4(String name, float[] columnMajorMatrix) {
+        if (columnMajorMatrix.length != 16) {
+            throw new IllegalArgumentException("A mat4 needs 16 floats, got " + columnMajorMatrix.length);
+        }
+        int location = org.lwjgl.opengl.GL20.glGetUniformLocation(programId, name);
+        if (location < 0) {
+            return;
+        }
+        java.nio.FloatBuffer buffer = org.lwjgl.BufferUtils.createFloatBuffer(16);
+        buffer.put(columnMajorMatrix).flip();
+        org.lwjgl.opengl.GL20.glUniformMatrix4fv(location, false, buffer);
+    }
+
     /** Deletes the program. Call while the GL context is still current. */
     public void cleanUp() {
         glUseProgram(0);

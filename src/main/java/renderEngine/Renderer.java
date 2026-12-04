@@ -45,9 +45,29 @@ public class Renderer {
         glClear(GL_COLOR_BUFFER_BIT);
     }
 
+    /**
+     * Draws a model with the identity matrix — the Phase 0 behaviour,
+     * kept so the golden test renders exactly what it always did.
+     */
     public static void draw(Model model) {
-        ShaderManager.getProgram(TRIANGLE_SHADER, VERTEX_SHADER_PATH, FRAGMENT_SHADER_PATH,
-                Map.of("position", POSITIONS)).use();
+        draw(model, new float[]{
+                1, 0, 0, 0,
+                0, 1, 0, 0,
+                0, 0, 1, 0,
+                0, 0, 0, 1
+        });
+    }
+
+    /**
+     * Draws a model transformed by a 4x4 column-major matrix
+     * (Phase 1: the entity's world matrix from the scene). The
+     * matrix is uploaded as the {@code modelMatrix} uniform.
+     */
+    public static void draw(Model model, float[] modelMatrix) {
+        ShaderProgram program = ShaderManager.getProgram(TRIANGLE_SHADER, VERTEX_SHADER_PATH,
+                FRAGMENT_SHADER_PATH, Map.of("position", POSITIONS));
+        program.use();
+        program.setMat4("modelMatrix", modelMatrix);
         glBindVertexArray(model.getVao());
         glEnableVertexAttribArray(POSITIONS);
         glDrawArrays(GL_TRIANGLES, 0, model.getTotalVertices());

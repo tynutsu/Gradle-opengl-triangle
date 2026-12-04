@@ -1,0 +1,566 @@
+package scene;
+
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.util.DefaultIndenter;
+import com.fasterxml.jackson.core.util.JsonGeneratorDelegate;
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * Reads and writes {@code .scene.json} files (Chapter 02 §2.4).
+ * One scene is one file, JSON (the Phase 0 library, Jackson —
+ * ADR 0002), UTF-8, with a header:
+ *
+ * <pre>
+ * {
+ *   "format": "engine-scene",
+ *   "formatVersion": 1,
+ *   "name": "Triangle",
+ *   "entities": [ ... ]
+ * }
+ * </pre>
+ *
+ * <p>Rules, all enforced here and documented in
+ * {@code docs/scene-format.md}:</p>
+ * <ul>
+ *   <li>{@code formatVersion} is mandatory; a missing or newer
+ *       version is rejected with a clear error naming the version
+ *       found and the version supported — never silently loaded.</li>
+ *   <li>Load is atomic: the file is parsed fully and validated
+ *       fully, and only then is the {@link Scene} built. If
+ *       validation fails at entity 47 of 50, the caller still has
+ *       no scene — it has an exception, and any previous scene is
+ *       untouched.</li>
+ *   <li>Unknown component types are preserved on load and re-saved
+ *       verbatim (forward compatibility) and logged at WARN naming
+ *       the component. Unknown fields inside a known component are
+ *       ignored with a WARN, not an error.</li>
+ *   <li>Missing optional fields take documented defaults
+ *       ({@code visible} defaults {@code true}, {@code scale}
+ *       defaults {@code [1,1,1]}, {@code layer} defaults
+ *       {@code 0}).</li>
+ *   <li>A {@code Parent.parentId} that does not exist is an error
+ *       naming the entity; duplicate entity ids or duplicate names
+ *       are errors; a parent cycle is an error; a zero scale on any
+ *       axis is an error. (The plan disagrees with itself on zero
+ *       scale — §2.3.3 says WARN-and-clamp, §2.6 test 4 says
+ *       reject — and this code follows the test list; see ADR
+ *       0004.)</li>
+ *   <li>Save is atomic too: it writes to a temporary file in the
+ *       same directory and renames it over the target, so a crash
+ *       mid-save never leaves a truncated scene.</li>
+ *   <li>Save output is deterministic: entities sorted by id,
+ *       components sorted by name, numbers at a fixed precision of
+ *       6 decimal places — so a save with no changes produces no
+ *       diff in version control, and the editor's dirty check is a
+ *       string comparison.</li>
+ * </ul>
+ */
+public final class SceneSerializer {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(SceneSerializer.class);
+
+    /** The only scene format version this build understands. */
+    public static final int SUPPORTED_FORMAT_VERSION = 1;
+
+    private static final String FORMAT = "engine-scene";
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /**
+     * Loads a scene from a file. Throws, never returns a
+     * half-loaded scene.
+     */
+    public Scene load(Path file) throws SceneLoadException {
+        final String json;
+        try {
+            json = Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new SceneLoadException("Cannot read scene file " + file + ": " + e.getMessage(), file);
+        }
+        try {
+            return fromJson(json);
+        } catch (SceneLoadException e) {
+            throw new SceneLoadException(e.getMessage(), file, e.lineHint());
+        }
+    }
+
+    /** Parses a scene from its JSON text. Throws, never returns a half-loaded scene. */
+    public Scene fromJson(String json) throws SceneLoadException {
+        final JsonNode root;
+        try {
+            root = MAPPER.readTree(json);
+        } catch (IOException e) {
+            throw new SceneLoadException("Scene is not valid JSON: " + e.getMessage(), null);
+        }
+        if (root == null || !root.isObject()) {
+            throw new SceneLoadException("Scene must be a JSON object", null);
+        }
+        ObjectNode rootObject = (ObjectNode) root;
+
+        JsonNode versionNode = rootObject.get("formatVersion");
+        if (versionNode == null || versionNode.isNull()) {
+            throw new SceneLoadException(
+                    "Scene has no formatVersion (supported version: " + SUPPORTED_FORMAT_VERSION + ")", null);
+        }
+        if (!versionNode.isIntegralNumber()) {
+            throw new SceneLoadException(
+                    "Scene formatVersion must be an integer, found: " + versionNode, null);
+        }
+        int formatVersion = versionNode.intValue();
+        if (formatVersion != SUPPORTED_FORMAT_VERSION) {
+            throw new SceneLoadException("Scene formatVersion " + formatVersion
+                    + " is not supported (supported version: " + SUPPORTED_FORMAT_VERSION + ")", null);
+        }
+
+        JsonNode formatNode = rootObject.get("format");
+        if (formatNode != null && !formatNode.isNull()
+                && (!formatNode.isTextual() || !FORMAT.equals(formatNode.asText()))) {
+            throw new SceneLoadException(
+                    "Scene format must be \"" + FORMAT + "\", found: " + formatNode, null);
+        }
+
+        JsonNode nameNode = rootObject.get("name");
+        if (nameNode == null || !nameNode.isTextual() || nameNode.asText().isBlank()) {
+            throw new SceneLoadException("Scene needs a non-blank \"name\"", null);
+        }
+        String sceneName = nameNode.asText();
+
+        // Unknown top-level fields are ignored with a WARN — the file
+        // may carry data from a later phase (the "editor" block is
+        // the known case and is preserved, not ignored).
+        for (Iterator<String> it = rootObject.fieldNames(); it.hasNext(); ) {
+            String field = it.next();
+            if (!field.equals("format") && !field.equals("formatVersion") && !field.equals("name")
+                    && !field.equals("entities") && !field.equals("editor")) {
+                LOGGER.warn("Ignoring unknown top-level field '{}' in scene '{}'", field, sceneName);
+            }
+        }
+
+        JsonNode entitiesNode = rootObject.get("entities");
+        if (entitiesNode != null && !entitiesNode.isArray()) {
+            throw new SceneLoadException("Scene \"entities\" must be an array", null);
+        }
+
+        // Parse everything into plain data first; only build the
+        // Scene once the whole file has validated.
+        List<ParsedEntity> parsed = new ArrayList<>();
+        Set<Long> seenIds = new HashSet<>();
+        Set<String> seenNames = new HashSet<>();
+        if (entitiesNode != null) {
+            for (JsonNode entityNode : entitiesNode) {
+                parsed.add(parseEntity(entityNode, seenIds, seenNames));
+            }
+        }
+        validateParents(parsed);
+
+        Scene scene = new Scene(sceneName);
+        scene.setEditorBlock(rootObject.get("editor"));
+        for (ParsedEntity parsedEntity : parsed) {
+            Entity entity = scene.createEntityWithId(parsedEntity.id, parsedEntity.name);
+            if (parsedEntity.transform != null) {
+                scene.addComponent(entity, parsedEntity.transform);
+            }
+            if (parsedEntity.meshRenderer != null) {
+                scene.addComponent(entity, parsedEntity.meshRenderer);
+            }
+            if (parsedEntity.parent != null) {
+                scene.addComponent(entity, parsedEntity.parent);
+            }
+            for (Map.Entry<String, JsonNode> unknown : parsedEntity.unknownComponents.entrySet()) {
+                scene.addUnknownComponent(entity, unknown.getKey(), unknown.getValue());
+            }
+        }
+        return scene;
+    }
+
+    /**
+     * Serialises a scene to its canonical JSON text: entities sorted
+     * by id, components sorted by name, numbers at 6 decimal places.
+     * Saving this text and loading it back produces byte-identical
+     * output.
+     */
+    public String toJson(Scene scene) {
+        ObjectNode root = MAPPER.createObjectNode();
+        root.put("format", FORMAT);
+        root.put("formatVersion", SUPPORTED_FORMAT_VERSION);
+        root.put("name", scene.name());
+        ArrayNode entities = root.putArray("entities");
+        for (Entity entity : scene.entities()) {
+            ObjectNode entityNode = entities.addObject();
+            entityNode.put("id", entity.id);
+            entityNode.put("name", scene.nameOf(entity));
+            Map<String, JsonNode> components = new TreeMap<>();
+            Transform transform = scene.getComponent(entity, Transform.class);
+            if (transform != null) {
+                components.put("Transform", transformNode(transform, entity));
+            }
+            MeshRenderer meshRenderer = scene.getComponent(entity, MeshRenderer.class);
+            if (meshRenderer != null) {
+                components.put("MeshRenderer", meshRendererNode(meshRenderer));
+            }
+            Parent parent = scene.getComponent(entity, Parent.class);
+            if (parent != null) {
+                ObjectNode parentNode = MAPPER.createObjectNode();
+                parentNode.put("parentId", parent.parentEntityId());
+                components.put("Parent", parentNode);
+            }
+            for (Map.Entry<String, JsonNode> unknown : scene.unknownComponents(entity).entrySet()) {
+                components.put(unknown.getKey(), unknown.getValue());
+            }
+            ObjectNode componentsNode = entityNode.putObject("components");
+            for (Map.Entry<String, JsonNode> component : components.entrySet()) {
+                componentsNode.set(component.getKey(), component.getValue());
+            }
+        }
+        if (scene.editorBlock() != null) {
+            root.set("editor", scene.editorBlock());
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream();
+             JsonGenerator generator = new FixedPrecisionGenerator(MAPPER.getFactory().createGenerator(out))) {
+            generator.setPrettyPrinter(new DefaultPrettyPrinter()
+                    .withObjectIndenter(new DefaultIndenter("  ", DefaultIndenter.SYS_LF)));
+            // Write through the mapper, not generator.writeTree():
+            // the delegate's writeTree hands the whole tree to the
+            // inner generator, bypassing the fixed-precision overrides
+            // below, while the mapper's serialiser calls writeNumber
+            // on this generator for every value.
+            MAPPER.writeValue(generator, root);
+            generator.flush();
+            return out.toString(StandardCharsets.UTF_8) + "\n";
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to serialise scene '" + scene.name() + "'", e);
+        }
+    }
+
+    /**
+     * Saves a scene atomically: writes to a temporary file in the
+     * same directory, then renames it over the target, so a crash
+     * mid-save never leaves a truncated scene.
+     */
+    public void save(Scene scene, Path file) throws IOException {
+        Path directory = file.toAbsolutePath().getParent();
+        Files.createDirectories(directory);
+        Path temp = directory.resolve(file.getFileName().toString() + ".tmp");
+        Files.writeString(temp, toJson(scene), StandardCharsets.UTF_8);
+        try {
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** One entity, parsed and validated, waiting to be built into a {@link Scene}. */
+    private static final class ParsedEntity {
+        private final long id;
+        private final String name;
+        private final Transform transform;
+        private final MeshRenderer meshRenderer;
+        private final Parent parent;
+        private final Map<String, JsonNode> unknownComponents;
+
+        private ParsedEntity(long id, String name, Transform transform, MeshRenderer meshRenderer,
+                             Parent parent, Map<String, JsonNode> unknownComponents) {
+            this.id = id;
+            this.name = name;
+            this.transform = transform;
+            this.meshRenderer = meshRenderer;
+            this.parent = parent;
+            this.unknownComponents = unknownComponents;
+        }
+    }
+
+    private ParsedEntity parseEntity(JsonNode node, Set<Long> seenIds, Set<String> seenNames)
+            throws SceneLoadException {
+        if (!node.isObject()) {
+            throw new SceneLoadException("Each scene entity must be a JSON object, found: " + node, null);
+        }
+        JsonNode idNode = node.get("id");
+        if (idNode == null || !idNode.isIntegralNumber()) {
+            throw new SceneLoadException("Each scene entity needs an integer \"id\"", null);
+        }
+        long id = idNode.longValue();
+        if (!seenIds.add(id)) {
+            throw new SceneLoadException("Duplicate entity id " + id + " in scene", null);
+        }
+        JsonNode nameNode = node.get("name");
+        if (nameNode == null || !nameNode.isTextual() || nameNode.asText().isBlank()) {
+            throw new SceneLoadException("Entity with id " + id + " needs a non-blank \"name\"", null);
+        }
+        String name = nameNode.asText();
+        if (!seenNames.add(name)) {
+            throw new SceneLoadException("Duplicate entity name '" + name + "' in scene", null);
+        }
+        for (Iterator<String> it = node.fieldNames(); it.hasNext(); ) {
+            String field = it.next();
+            if (!field.equals("id") && !field.equals("name") && !field.equals("components")) {
+                LOGGER.warn("Ignoring unknown field '{}' on entity '{}' (id {})", field, name, id);
+            }
+        }
+
+        Transform transform = null;
+        MeshRenderer meshRenderer = null;
+        Parent parent = null;
+        Map<String, JsonNode> unknownComponents = new LinkedHashMap<>();
+        JsonNode componentsNode = node.get("components");
+        if (componentsNode != null && !componentsNode.isNull()) {
+            if (!componentsNode.isObject()) {
+                throw new SceneLoadException(
+                        "Entity '" + name + "' (id " + id + "): \"components\" must be an object", null);
+            }
+            for (Iterator<Map.Entry<String, JsonNode>> it = componentsNode.fields(); it.hasNext(); ) {
+                Map.Entry<String, JsonNode> entry = it.next();
+                String type = entry.getKey();
+                JsonNode data = entry.getValue();
+                switch (type) {
+                    case "Transform" -> transform = parseTransform(data, name, id);
+                    case "MeshRenderer" -> meshRenderer = parseMeshRenderer(data, name, id);
+                    case "Parent" -> parent = parseParent(data, name, id);
+                    case "Name" -> {
+                        // The name lives on the entity itself ("name"
+                        // field), not in components; a Name entry in
+                        // the file is ignored with a WARN.
+                        LOGGER.warn("Ignoring \"Name\" component on entity '{}' (id {}): "
+                                + "the name lives on the entity itself", name, id);
+                    }
+                    default -> {
+                        LOGGER.warn("Unknown component '{}' on entity '{}' (id {}): "
+                                + "preserving it verbatim", type, name, id);
+                        unknownComponents.put(type, data);
+                    }
+                }
+            }
+        }
+        return new ParsedEntity(id, name, transform, meshRenderer, parent, unknownComponents);
+    }
+
+    private Transform parseTransform(JsonNode data, String entityName, long entityId) throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException(
+                    "Entity '" + entityName + "' (id " + entityId + "): \"Transform\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "Transform",
+                Set.of("position", "rotation", "scale"));
+        Vec3 position = vec3Field(data, "position", Vec3.ZERO, entityName, entityId, "Transform");
+        Vec3 rotation = vec3Field(data, "rotation", Vec3.ZERO, entityName, entityId, "Transform");
+        Vec3 scale = vec3Field(data, "scale", Vec3.ONE, entityName, entityId, "Transform");
+        if (scale.x() == 0.0f || scale.y() == 0.0f || scale.z() == 0.0f) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): Transform scale must not be zero on any axis (found " + scale + ")", null);
+        }
+        return new Transform(position, rotation, scale);
+    }
+
+    private MeshRenderer parseMeshRenderer(JsonNode data, String entityName, long entityId)
+            throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"MeshRenderer\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "MeshRenderer",
+                Set.of("mesh", "material", "visible", "layer"));
+        JsonNode meshNode = data.get("mesh");
+        if (meshNode == null || !meshNode.isTextual() || meshNode.asText().isBlank()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): MeshRenderer needs a non-blank \"mesh\" asset id", null);
+        }
+        String material = stringField(data, "material", "material:white", entityName, entityId, "MeshRenderer");
+        boolean visible = booleanField(data, "visible", true, entityName, entityId, "MeshRenderer");
+        int layer = intField(data, "layer", 0, entityName, entityId, "MeshRenderer");
+        return new MeshRenderer(meshNode.asText(), material, visible, layer);
+    }
+
+    private Parent parseParent(JsonNode data, String entityName, long entityId) throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException(
+                    "Entity '" + entityName + "' (id " + entityId + "): \"Parent\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "Parent", Set.of("parentId"));
+        JsonNode parentNode = data.get("parentId");
+        if (parentNode == null || !parentNode.isIntegralNumber()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): Parent needs an integer \"parentId\"", null);
+        }
+        return new Parent(parentNode.longValue());
+    }
+
+    /** A dangling parent, or a parent cycle, fails the whole load — before any entity is built. */
+    private void validateParents(List<ParsedEntity> parsed) throws SceneLoadException {
+        Map<Long, ParsedEntity> byId = new HashMap<>();
+        for (ParsedEntity entity : parsed) {
+            byId.put(entity.id, entity);
+        }
+        for (ParsedEntity entity : parsed) {
+            if (entity.parent == null) {
+                continue;
+            }
+            long parentId = entity.parent.parentEntityId();
+            if (!byId.containsKey(parentId)) {
+                throw new SceneLoadException("Entity '" + entity.name + "' (id " + entity.id
+                        + ") has a dangling parent: no entity with id " + parentId, null);
+            }
+            // Follow the parent chain; a repeat means a cycle.
+            Set<Long> chain = new HashSet<>();
+            chain.add(entity.id);
+            long current = parentId;
+            while (true) {
+                if (!chain.add(current)) {
+                    throw new SceneLoadException("Entity '" + entity.name + "' (id " + entity.id
+                            + ") is part of a parent cycle", null);
+                }
+                ParsedEntity currentEntity = byId.get(current);
+                if (currentEntity == null || currentEntity.parent == null) {
+                    break;
+                }
+                current = currentEntity.parent.parentEntityId();
+            }
+        }
+    }
+
+    private Vec3 vec3Field(JsonNode data, String field, Vec3 fallback,
+                           String entityName, long entityId, String component) throws SceneLoadException {
+        JsonNode value = data.get(field);
+        if (value == null || value.isNull()) {
+            return fallback;
+        }
+        if (!value.isArray() || value.size() != 3) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId + "): "
+                    + component + " \"" + field + "\" must be an array of 3 numbers", null);
+        }
+        float[] components = new float[3];
+        for (int i = 0; i < 3; i++) {
+            JsonNode element = value.get(i);
+            if (!element.isNumber()) {
+                throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId + "): "
+                        + component + " \"" + field + "\" must be an array of 3 numbers", null);
+            }
+            components[i] = element.floatValue();
+        }
+        return new Vec3(components[0], components[1], components[2]);
+    }
+
+    private String stringField(JsonNode data, String field, String fallback,
+                               String entityName, long entityId, String component) {
+        JsonNode value = data.get(field);
+        if (value == null || value.isNull()) {
+            return fallback;
+        }
+        if (!value.isTextual()) {
+            LOGGER.warn("Entity '{}' (id {}): {} \"{}\" should be a string, using default '{}'",
+                    entityName, entityId, component, field, fallback);
+            return fallback;
+        }
+        return value.asText();
+    }
+
+    private boolean booleanField(JsonNode data, String field, boolean fallback,
+                                 String entityName, long entityId, String component) {
+        JsonNode value = data.get(field);
+        if (value == null || value.isNull()) {
+            return fallback;
+        }
+        if (!value.isBoolean()) {
+            LOGGER.warn("Entity '{}' (id {}): {} \"{}\" should be a boolean, using default {}",
+                    entityName, entityId, component, field, fallback);
+            return fallback;
+        }
+        return value.asBoolean();
+    }
+
+    private int intField(JsonNode data, String field, int fallback,
+                         String entityName, long entityId, String component) {
+        JsonNode value = data.get(field);
+        if (value == null || value.isNull()) {
+            return fallback;
+        }
+        if (!value.isIntegralNumber()) {
+            LOGGER.warn("Entity '{}' (id {}): {} \"{}\" should be an integer, using default {}",
+                    entityName, entityId, component, field, fallback);
+            return fallback;
+        }
+        return value.intValue();
+    }
+
+    private void warnUnknownFields(JsonNode data, String entityName, long entityId,
+                                   String component, Set<String> known) {
+        for (Iterator<String> it = data.fieldNames(); it.hasNext(); ) {
+            String field = it.next();
+            if (!known.contains(field)) {
+                LOGGER.warn("Ignoring unknown field '{}' in {} on entity '{}' (id {})",
+                        field, component, entityName, entityId);
+            }
+        }
+    }
+
+    private ObjectNode transformNode(Transform transform, Entity entity) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.set("position", vec3Node(transform.position()));
+        node.set("rotation", vec3Node(transform.rotationEulerDegrees()));
+        node.set("scale", vec3Node(transform.scale()));
+        return node;
+    }
+
+    private ObjectNode meshRendererNode(MeshRenderer meshRenderer) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("mesh", meshRenderer.meshAssetId());
+        node.put("material", meshRenderer.materialAssetId());
+        node.put("visible", meshRenderer.visible());
+        node.put("layer", meshRenderer.layer());
+        return node;
+    }
+
+    private ArrayNode vec3Node(Vec3 value) {
+        if (!Float.isFinite(value.x()) || !Float.isFinite(value.y()) || !Float.isFinite(value.z())) {
+            throw new IllegalArgumentException("Cannot save a non-finite vector: " + value);
+        }
+        ArrayNode node = MAPPER.createArrayNode();
+        node.add(value.x());
+        node.add(value.y());
+        node.add(value.z());
+        return node;
+    }
+
+    /**
+     * A generator that writes floating-point numbers at a fixed
+     * precision of 6 decimal places, so scene output is
+     * deterministic (Chapter 02 §2.4.2). Integers pass through
+     * untouched; only doubles and floats are reformatted.
+     */
+    private static final class FixedPrecisionGenerator extends JsonGeneratorDelegate {
+        private FixedPrecisionGenerator(JsonGenerator delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public void writeNumber(double value) throws IOException {
+            delegate.writeNumber(String.format(Locale.ROOT, "%.6f", value));
+        }
+
+        @Override
+        public void writeNumber(float value) throws IOException {
+            delegate.writeNumber(String.format(Locale.ROOT, "%.6f", value));
+        }
+    }
+}
