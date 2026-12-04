@@ -14,6 +14,7 @@ caught in review, not a style preference.
 | Package | Contents | May depend on |
 |---|---|---|
 | `core` | Config, JSON loading, logging setup (via SLF4J) — the foundations every phase uses | Nothing engine-specific; only JDK + Jackson + SLF4J |
+| `core.render` | `RenderBackend` interface (context, shader compilation, texture upload, draw submission), `GlslDialect` (`#version 330 core` vs `#version 300 es` + precision lines), `DesktopGlBackend` (GLFW + OpenGL 3.3 core), `GlesBackend` (dialect-correct, GL calls unimplemented until Issue 36) | `core` (logging only) + JDK + LWJGL |
 | `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `scene`, `renderEngine`, `loader` |
 | `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`), `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
 | `renderEngine` | `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader` |
@@ -49,6 +50,25 @@ audio, no input mapping, no settings screen, no physics, no
 animation, no scripting, no save system and no packaging. The
 move to OpenGL 3.3 core (`#version 330 core`) is a Phase 2
 decision, not a property of the triangle.
+
+## RenderBackend (spike Issue 03, ADR 0006)
+
+The renderer will be written against `core.render.RenderBackend`,
+not against LWJGL directly: context, shader compilation, texture
+upload and draw submission are the interface's four areas, and no
+code outside a backend implementation may call an OpenGL function.
+Shader bodies are written once, in the shared subset of GLSL 330
+core and GLSL ES 3.00, with no `#version` line — the backend
+prepends its own header, and `GlslDialect.prepare()` rejects a
+body that breaks the subset. `DesktopGlBackend` (GLFW + OpenGL
+3.3 core) is real and proven: the spike shader pair compiles and
+links through it on a 3.3 core context. `GlesBackend` is
+dialect-correct but its GL-calling methods throw until Issue 36
+implements them on a real Android device — the ES pair has not
+been compiled on a real ES compiler in this sandbox. The
+interface is not yet wired in: `Renderer`, `ShaderProgram` and
+`Loader` still call GL directly until Issue 08 rewrites them
+against it.
 
 ## Verified baseline (Phase 0, from `build.gradle`)
 

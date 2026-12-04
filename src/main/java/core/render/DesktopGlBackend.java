@@ -1,0 +1,387 @@
+package core.render;
+
+import loader.GpuResourceTracker;
+
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.lwjgl.opengl.GL;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MAJOR;
+import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MINOR;
+import static org.lwjgl.glfw.GLFW.GLFW_FALSE;
+import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
+import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
+import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_PROFILE;
+import static org.lwjgl.glfw.GLFW.GLFW_RESIZABLE;
+import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
+import static org.lwjgl.glfw.GLFW.GLFW_VISIBLE;
+import static org.lwjgl.glfw.GLFW.glfwCreateWindow;
+import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
+import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
+import static org.lwjgl.glfw.GLFW.glfwInit;
+import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
+import static org.lwjgl.glfw.GLFW.glfwPollEvents;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowShouldClose;
+import static org.lwjgl.glfw.GLFW.glfwShowWindow;
+import static org.lwjgl.glfw.GLFW.glfwSwapBuffers;
+import static org.lwjgl.glfw.GLFW.glfwSwapInterval;
+import static org.lwjgl.glfw.GLFW.glfwTerminate;
+import static org.lwjgl.glfw.GLFW.glfwWindowHint;
+import static org.lwjgl.glfw.GLFW.glfwWindowShouldClose;
+import static org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT;
+import static org.lwjgl.opengl.GL11.GL_FLOAT;
+import static org.lwjgl.opengl.GL11.GL_LINEAR;
+import static org.lwjgl.opengl.GL11.GL_RENDERER;
+import static org.lwjgl.opengl.GL11.GL_RGBA;
+import static org.lwjgl.opengl.GL11.GL_RGBA8;
+import static org.lwjgl.opengl.GL21.GL_SRGB8_ALPHA8;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER;
+import static org.lwjgl.opengl.GL11.GL_TRIANGLES;
+import static org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE;
+import static org.lwjgl.opengl.GL11.GL_UNSIGNED_INT;
+import static org.lwjgl.opengl.GL11.GL_VENDOR;
+import static org.lwjgl.opengl.GL11.GL_VERSION;
+import static org.lwjgl.opengl.GL11.glBindTexture;
+import static org.lwjgl.opengl.GL11.glClear;
+import static org.lwjgl.opengl.GL11.glClearColor;
+import static org.lwjgl.opengl.GL11.glDeleteTextures;
+import static org.lwjgl.opengl.GL11.glDrawArrays;
+import static org.lwjgl.opengl.GL11.glDrawElements;
+import static org.lwjgl.opengl.GL11.glGenTextures;
+import static org.lwjgl.opengl.GL11.glGetString;
+import static org.lwjgl.opengl.GL11.glTexImage2D;
+import static org.lwjgl.opengl.GL11.glTexParameteri;
+import static org.lwjgl.opengl.GL11.glViewport;
+import static org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER;
+import static org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER;
+import static org.lwjgl.opengl.GL15.GL_STATIC_DRAW;
+import static org.lwjgl.opengl.GL15.glBindBuffer;
+import static org.lwjgl.opengl.GL15.glBufferData;
+import static org.lwjgl.opengl.GL15.glDeleteBuffers;
+import static org.lwjgl.opengl.GL15.glGenBuffers;
+import static org.lwjgl.opengl.GL20.GL_COMPILE_STATUS;
+import static org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER;
+import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
+import static org.lwjgl.opengl.GL20.GL_VERTEX_SHADER;
+import static org.lwjgl.opengl.GL20.glAttachShader;
+import static org.lwjgl.opengl.GL20.glBindAttribLocation;
+import static org.lwjgl.opengl.GL20.glCompileShader;
+import static org.lwjgl.opengl.GL20.glCreateProgram;
+import static org.lwjgl.opengl.GL20.glCreateShader;
+import static org.lwjgl.opengl.GL20.glDeleteProgram;
+import static org.lwjgl.opengl.GL20.glDeleteShader;
+import static org.lwjgl.opengl.GL20.glDetachShader;
+import static org.lwjgl.opengl.GL20.glGetProgramInfoLog;
+import static org.lwjgl.opengl.GL20.glGetProgrami;
+import static org.lwjgl.opengl.GL20.glGetShaderInfoLog;
+import static org.lwjgl.opengl.GL20.glGetShaderi;
+import static org.lwjgl.opengl.GL20.glGetUniformLocation;
+import static org.lwjgl.opengl.GL20.glLinkProgram;
+import static org.lwjgl.opengl.GL20.glShaderSource;
+import static org.lwjgl.opengl.GL20.glUniformMatrix4fv;
+import static org.lwjgl.opengl.GL20.glUseProgram;
+import static org.lwjgl.opengl.GL20.glVertexAttribPointer;
+import static org.lwjgl.opengl.GL30.glBindVertexArray;
+import static org.lwjgl.opengl.GL30.glDeleteVertexArrays;
+import static org.lwjgl.opengl.GL30.glGenVertexArrays;
+import static org.lwjgl.system.MemoryUtil.NULL;
+
+/**
+ * The desktop backend: GLFW window + OpenGL 3.3 core, via LWJGL.
+ *
+ * <p>Spike Issue 03: this is the <em>first</em> implementation of
+ * {@link RenderBackend} and the proof that the interface works —
+ * the spike shader pair compiles and links through it (see
+ * {@code RenderBackendIntegrationTest}). It requests a 3.3 core
+ * context, which is the Phase 2 minimum the plan decided in
+ * Chapter 00: the existing triangle's 3.2 context cannot compile
+ * {@code #version 330 core} shaders, so the backend, not the
+ * triangle, is where the version moves.</p>
+ *
+ * <p>Vertex attribute locations follow the existing layout:
+ * positions 0 ({@code AttributeList.POSITIONS}); normals 1 and UVs
+ * 2 when present. Issue 08 should promote 1 and 2 into
+ * {@code AttributeList} instead of leaving them as literals here.</p>
+ *
+ * <p>One context at a time: {@link Context#close()} destroys the
+ * window and terminates GLFW, as {@code RenderManager} does today.
+ * Handles are registered with {@code GpuResourceTracker} so a
+ * leaked handle is visible in the shutdown log (ADR 0010).</p>
+ */
+public class DesktopGlBackend implements RenderBackend {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(DesktopGlBackend.class);
+
+    private static final int MAJOR_VERSION = 3;
+    private static final int MINOR_VERSION = 3;
+
+    private static final int POSITION_LOCATION = 0;
+    private static final int NORMAL_LOCATION = 1;
+    private static final int UV_LOCATION = 2;
+
+    private record MeshInfo(int vao, int vertexCount, int indexCount, java.util.List<Integer> vbos) {
+    }
+
+    private final Map<Integer, MeshInfo> meshes = new HashMap<>();
+
+    @Override
+    public BackendKind kind() {
+        return BackendKind.DESKTOP_GL;
+    }
+
+    @Override
+    public GlslDialect glslDialect() {
+        return GlslDialect.DESKTOP_330_CORE;
+    }
+
+    @Override
+    public Context createContext(int width, int height, String title, boolean visible) {
+        if (!glfwInit()) {
+            throw new IllegalStateException("Unable to initialize GLFW");
+        }
+        glfwDefaultWindowHints();
+        glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
+        glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, MAJOR_VERSION);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, MINOR_VERSION);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+
+        long window = glfwCreateWindow(width, height, title, NULL, NULL);
+        if (window == NULL) {
+            glfwTerminate();
+            throw new IllegalStateException("Failed to create the GLFW window");
+        }
+        glfwMakeContextCurrent(window);
+        glfwSwapInterval(1);
+        if (visible) {
+            glfwShowWindow(window);
+        }
+        GL.createCapabilities();
+        glViewport(0, 0, width, height);
+        LOGGER.info("DesktopGL context: OpenGL {}, vendor {}, renderer {}",
+                glGetString(GL_VERSION), glGetString(GL_VENDOR), glGetString(GL_RENDERER));
+        return new GlContext(window);
+    }
+
+    @Override
+    public int compileShader(ShaderStage stage, String shaderBody) {
+        String source = glslDialect().prepare(stage, shaderBody);
+        int type = stage == ShaderStage.VERTEX ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
+        int shader = glCreateShader(type);
+        glShaderSource(shader, source);
+        glCompileShader(shader);
+        if (glGetShaderi(shader, GL_COMPILE_STATUS) == 0) {
+            String log = glGetShaderInfoLog(shader);
+            glDeleteShader(shader);
+            throw new ShaderCompileException(kind(), stage, log);
+        }
+        return shader;
+    }
+
+    @Override
+    public int linkProgram(int vertexShader, int fragmentShader,
+                           Map<String, Integer> attributeLocations) {
+        int program = glCreateProgram();
+        GpuResourceTracker.register("program", program);
+        glAttachShader(program, vertexShader);
+        glAttachShader(program, fragmentShader);
+        for (Map.Entry<String, Integer> binding : attributeLocations.entrySet()) {
+            glBindAttribLocation(program, binding.getValue(), binding.getKey());
+        }
+        glLinkProgram(program);
+        glDetachShader(program, vertexShader);
+        glDetachShader(program, fragmentShader);
+        glDeleteShader(vertexShader);
+        glDeleteShader(fragmentShader);
+        if (glGetProgrami(program, GL_LINK_STATUS) == 0) {
+            String log = glGetProgramInfoLog(program);
+            glDeleteProgram(program);
+            GpuResourceTracker.unregister("program", program);
+            throw new ShaderCompileException(kind(), "program link", log);
+        }
+        return program;
+    }
+
+    @Override
+    public void useProgram(int program) {
+        glUseProgram(program);
+    }
+
+    @Override
+    public void deleteProgram(int program) {
+        glUseProgram(0);
+        glDeleteProgram(program);
+        GpuResourceTracker.unregister("program", program);
+    }
+
+    @Override
+    public void setMat4(int program, String name, float[] columnMajorMatrix) {
+        if (columnMajorMatrix.length != 16) {
+            throw new IllegalArgumentException("A mat4 needs 16 floats, got " + columnMajorMatrix.length);
+        }
+        int location = glGetUniformLocation(program, name);
+        if (location < 0) {
+            return;
+        }
+        java.nio.FloatBuffer buffer = org.lwjgl.BufferUtils.createFloatBuffer(16);
+        buffer.put(columnMajorMatrix).flip();
+        glUniformMatrix4fv(location, false, buffer);
+    }
+
+    @Override
+    public int uploadTexture(TextureSpec spec, ByteBuffer pixels) {
+        int expected = spec.width() * spec.height() * 4;
+        if (pixels.remaining() != expected) {
+            throw new IllegalArgumentException("Texture pixels must be "
+                    + expected + " bytes (RGBA8) for " + spec.width() + "x" + spec.height()
+                    + ", got " + pixels.remaining());
+        }
+        int texture = glGenTextures();
+        GpuResourceTracker.register("texture", texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        int internalFormat = spec.srgb() ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+        glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, spec.width(), spec.height(),
+                0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        return texture;
+    }
+
+    @Override
+    public void deleteTexture(int texture) {
+        glDeleteTextures(texture);
+        GpuResourceTracker.unregister("texture", texture);
+    }
+
+    @Override
+    public int createMesh(MeshData data) {
+        int vao = glGenVertexArrays();
+        GpuResourceTracker.register("VAO", vao);
+        glBindVertexArray(vao);
+        java.util.List<Integer> vbos = new java.util.ArrayList<>();
+        vbos.add(uploadAttribute(POSITION_LOCATION, data.positions(), 3));
+        if (data.normals() != null) {
+            vbos.add(uploadAttribute(NORMAL_LOCATION, data.normals(), 3));
+        }
+        if (data.uvs() != null) {
+            vbos.add(uploadAttribute(UV_LOCATION, data.uvs(), 2));
+        }
+        int indexCount = 0;
+        if (data.indices() != null) {
+            indexCount = data.indices().length;
+            java.nio.IntBuffer buffer = org.lwjgl.BufferUtils.createIntBuffer(indexCount);
+            buffer.put(data.indices()).flip();
+            int ebo = glGenBuffers();
+            GpuResourceTracker.register("VBO", ebo);
+            vbos.add(ebo);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, buffer, GL_STATIC_DRAW);
+        }
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        meshes.put(vao, new MeshInfo(vao, data.vertexCount(), indexCount, vbos));
+        return vao;
+    }
+
+    @Override
+    public void deleteMesh(int mesh) {
+        MeshInfo info = meshes.remove(mesh);
+        if (info == null) {
+            return;
+        }
+        for (int vbo : info.vbos()) {
+            glDeleteBuffers(vbo);
+            GpuResourceTracker.unregister("VBO", vbo);
+        }
+        glDeleteVertexArrays(mesh);
+        GpuResourceTracker.unregister("VAO", mesh);
+    }
+
+    @Override
+    public void drawMesh(int mesh) {
+        MeshInfo info = meshes.get(mesh);
+        if (info == null) {
+            throw new IllegalArgumentException("Unknown mesh handle: " + mesh);
+        }
+        glBindVertexArray(mesh);
+        if (info.indexCount() > 0) {
+            glDrawElements(GL_TRIANGLES, info.indexCount(), GL_UNSIGNED_INT, 0);
+        } else {
+            glDrawArrays(GL_TRIANGLES, 0, info.vertexCount());
+        }
+        glBindVertexArray(0);
+    }
+
+    @Override
+    public void clear(float red, float green, float blue, float alpha) {
+        glClearColor(red, green, blue, alpha);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+
+    @Override
+    public String versionString() {
+        return glGetString(GL_VERSION);
+    }
+
+    private static int uploadAttribute(int location, float[] data, int components) {
+        java.nio.FloatBuffer buffer = org.lwjgl.BufferUtils.createFloatBuffer(data.length);
+        buffer.put(data).flip();
+        int vbo = glGenBuffers();
+        GpuResourceTracker.register("VBO", vbo);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, buffer, GL_STATIC_DRAW);
+        glVertexAttribPointer(location, components, GL_FLOAT, false, 0, 0);
+        org.lwjgl.opengl.GL20.glEnableVertexAttribArray(location);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        return vbo;
+    }
+
+    private static final class GlContext implements Context {
+        private final long window;
+
+        GlContext(long window) {
+            this.window = window;
+        }
+
+        @Override
+        public void makeCurrent() {
+            glfwMakeContextCurrent(window);
+            GL.createCapabilities();
+        }
+
+        @Override
+        public void swapBuffers() {
+            glfwSwapBuffers(window);
+            glfwPollEvents();
+        }
+
+        @Override
+        public boolean shouldClose() {
+            return glfwWindowShouldClose(window);
+        }
+
+        @Override
+        public void setViewport(int x, int y, int width, int height) {
+            glViewport(x, y, width, height);
+        }
+
+        @Override
+        public String versionString() {
+            return glGetString(GL_VERSION);
+        }
+
+        @Override
+        public void close() {
+            glfwDestroyWindow(window);
+            glfwTerminate();
+        }
+    }
+}
