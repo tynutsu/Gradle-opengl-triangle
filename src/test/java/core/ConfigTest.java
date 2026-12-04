@@ -32,6 +32,16 @@ public class ConfigTest {
     }
 
     @Test
+    void hotReloadDefaultsToOnAndCanBeTurnedOff() throws Exception {
+        Config defaultsOnly = Config.load(temp.resolve("engine.json"), temp.resolve("user-settings.json"));
+        assertTrue(defaultsOnly.hotReload(), "Hot reload is on by default (Chapter 13 §13.4)");
+
+        Path user = write("user-settings.json", "{\"hotReload\": false}");
+        Config off = Config.load(temp.resolve("engine.json"), user);
+        assertEquals(false, off.hotReload(), "A shipped build turns hot reload off");
+    }
+
+    @Test
     void userFileWinsOverShippedDefaults() throws Exception {
         Path defaults = write("engine.json",
                 "{\"windowWidth\": 800, \"windowHeight\": 600, \"logLevel\": \"INFO\"}");

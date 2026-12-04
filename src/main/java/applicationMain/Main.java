@@ -1,5 +1,7 @@
 package applicationMain;
 
+import assets.AssetDatabase;
+import assets.HotReloadService;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import core.Config;
@@ -51,6 +53,17 @@ import static renderEngine.Renderer.draw;
  * {@link Transform} and a {@link MeshRenderer}. The loop is the
  * plan's: read input → scheduler.update(scene, dt) → render(scene)
  * (Chapter 02 §2.3.4).</p>
+ *
+ * <p>Phase 11a (Issue 07): before the window opens, Main loads
+ * the asset database ({@code assets/.assetdb.json}, rebuilt by
+ * scanning when it is missing) and starts hot reload when
+ * {@code engine.hotReload} is on. A texture edited on disk while
+ * the game runs is re-imported and swapped in without a restart;
+ * a failed re-import keeps the previous version running. There
+ * is no texture on screen yet — the renderer still draws
+ * primitives — so hot reload currently swaps the imported data
+ * and logs the change; the GPU swap lands with texture upload
+ * in Phase 2.</p>
  */
 public class Main {
 
@@ -68,6 +81,8 @@ public class Main {
         LOGGER.info("LWJGL version: {}", Version.getVersion());
         LOGGER.info("Window: {}x{}, vsync {}", config.windowWidth(),
                 config.windowHeight(), config.vsync());
+
+        HotReloadService hotReload = startHotReload(config);
 
         long startedAtMillis = System.currentTimeMillis();
         createDisplay(config);
@@ -101,10 +116,31 @@ public class Main {
         PrimitiveMeshes.clear();
         cleanUp();
         closeDisplay();
+        hotReload.stop();
 
         long elapsedMillis = System.currentTimeMillis() - startedAtMillis;
         LOGGER.info("Shutdown: {} frames rendered in {} ms", frames, elapsedMillis);
         GpuResourceTracker.reportLeaks();
+    }
+
+    /**
+     * Loads the asset database and starts hot reload (Chapter 13
+     * §13.2–13.4). A database that cannot load is a WARN, not a
+     * failed start — the triangle does not need assets yet, and a
+     * corrupt database must never stop the game from launching.
+     */
+    private static HotReloadService startHotReload(Config config) {
+        AssetDatabase database = new AssetDatabase(Paths.get("assets"));
+        HotReloadService service = new HotReloadService(database, config.hotReload());
+        try {
+            service.start();
+            LOGGER.info("Asset database: {} assets; missing references: {}",
+                    database.size(), database.missingReferences());
+        } catch (Exception e) {
+            LOGGER.warn("Asset database could not be loaded ({}); continuing without hot reload",
+                    e.getMessage());
+        }
+        return service;
     }
 
     /** Draws every visible entity with a Transform and a MeshRenderer, in id order. */

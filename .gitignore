@@ -20,6 +20,12 @@ build
 logs/
 config/user-settings.json
 
+# Phase 11a: the asset database and thumbnails are generated
+# (Chapter 13 §13.8) — the scan rebuilds them, so they are not
+# committed.
+assets/.assetdb.json
+assets/.thumbnails/
+
 # The Gradle wrapper jar is the one jar that must be committed:
 # without it ./gradlew cannot run on a clean checkout.
 !gradle/wrapper/gradle-wrapper.jar

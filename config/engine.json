@@ -3,5 +3,6 @@
   "windowHeight": 720,
   "windowTitle": "Joy Application Tester",
   "vsync": true,
-  "logLevel": "INFO"
+  "logLevel": "INFO",
+  "hotReload": true
 }
