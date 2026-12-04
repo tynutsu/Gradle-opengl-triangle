@@ -1,15 +1,18 @@
 package applicationMain;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests the triangle data from Main, without opening a window.
- * No OpenGL context needed, so these run headless.
+ * Unit layer: tests the triangle data from Main, without opening a
+ * window. No OpenGL context needed, so these run headless. Fails if
+ * the triangle's vertices change shape or leave NDC range.
  * Migrated from JUnit 4 to JUnit 5 (Jupiter).
  */
+@Tag("unit")
 public class TestMain {
 
     // Same positions as in Main.main().

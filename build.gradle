@@ -53,6 +53,13 @@ dependencies {
 
     implementation 'org.slf4j:slf4j-api:2.0.17'
 
+    // ADR 0001: Logback is the SLF4J backend (console + rotating file).
+    implementation 'ch.qos.logback:logback-classic:1.5.18'
+
+    // ADR 0002: Jackson is the project's one JSON library (config,
+    // scenes, bindings, saves all use it — no second parser).
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.18.2'
+
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'org.mockito:mockito-core:5.15.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -61,3 +68,30 @@ dependencies {
 test {
     useJUnitPlatform()
 }
+
+// Tests never open an AWT window: GLFW owns the windows and AWT is
+// only used for BufferedImage/ImageIO in the visual test. Headless
+// AWT keeps the suite runnable on machines without the X11 client
+// libraries (e.g. libXtst) that the AWT native libraries need.
+tasks.withType(Test).configureEach {
+    systemProperty 'java.awt.headless', 'true'
+}
+
+// ADR 0003: the test layers, each runnable on its own. `test` runs
+// every layer; the fast unit layer is the one to run while editing.
+def testLayer = { String taskName, String tag, String description ->
+    tasks.register(taskName, Test) {
+        group = 'verification'
+        description = description
+        useJUnitPlatform {
+            includeTags tag
+        }
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+    }
+}
+
+testLayer('testUnit', 'unit', 'Runs the unit layer: pure logic, no GL context, < 5 s.')
+testLayer('testIntegration', 'integration', 'Runs the integration layer: real classes together, headless GL via TestGlContext.')
+testLayer('testSmoke', 'smoke', 'Runs the smoke layer: the app starts, draws frames, exits cleanly.')
+testLayer('testVisual', 'visual', 'Runs the visual layer: rendered pixels vs the golden PNGs, at 16:9, 4:3 and 1:1.')

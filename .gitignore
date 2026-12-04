@@ -14,3 +14,12 @@ hs_err_pid*
 build
 .idea
 .gradle
+
+# Phase 0: Logback file appender (ADR 0001) and the generated user
+# settings (Chapter 01 §1.2.6). Neither is committed.
+logs/
+config/user-settings.json
+
+# The Gradle wrapper jar is the one jar that must be committed:
+# without it ./gradlew cannot run on a clean checkout.
+!gradle/wrapper/gradle-wrapper.jar
