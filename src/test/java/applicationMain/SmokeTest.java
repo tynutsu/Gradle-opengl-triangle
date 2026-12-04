@@ -37,8 +37,16 @@ public class SmokeTest {
 
         long deadline = System.currentTimeMillis() + 15_000;
         while (!RenderManager.isDisplayCreated() && System.currentTimeMillis() < deadline) {
+            // Fail fast with the real error: without this, a Main that
+            // dies on its first line (e.g. the SLF4J substitute-factory
+            // race in Main.applyLogLevel, fixed in Issue 06) only shows
+            // up as a 15 s timeout with no cause at all.
+            if (failure.get() != null) {
+                break;
+            }
             Thread.sleep(100);
         }
+        assertNull(failure.get(), "Main should not throw an uncaught exception");
         assertTrue(RenderManager.isDisplayCreated(),
                 "Main should create a window within 15 s");
         // Let it draw a few frames before asking it to close.

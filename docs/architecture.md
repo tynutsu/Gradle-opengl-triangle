@@ -14,26 +14,37 @@ caught in review, not a style preference.
 | Package | Contents | May depend on |
 |---|---|---|
 | `core` | Config, JSON loading, logging setup (via SLF4J) — the foundations every phase uses | Nothing engine-specific; only JDK + Jackson + SLF4J |
-| `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `renderEngine`, `loader` |
-| `renderEngine` | `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram` | `core`, `loader` |
+| `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `scene`, `renderEngine`, `loader` |
+| `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`), `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
+| `renderEngine` | `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader` |
 | `loader` | `Loader` (VAOs/VBOs), `GpuResourceTracker` | `core` |
 | `constants` | `AttributeList` (vertex attribute indices) | `core` |
 
+`renderEngine` does not import `scene`: the renderer draws a
+`Model` with a matrix it is given, and knows nothing about
+entities. `scene` does not import `renderEngine`: the scene
+holds a mesh asset id, and `Main` resolves it through
+`PrimitiveMeshes`.
+
 Packages not yet created — one per system, created in its phase:
-`scene`, `audio`, `input`, `editor`, `assets`, `physics`,
-`animation`, `scripting`, `ui`, `persistence`, `platform`.
+`audio`, `input`, `editor`, `assets`, `physics`, `animation`,
+`scripting`, `ui`, `persistence`, `platform`.
 
-## What exists today (Phase 0)
+## What exists today (Phase 1)
 
-One white triangle. `Main` loads the config, creates a GLFW
-window (OpenGL 3.2 core, GLSL `#version 150 core`), creates one
-triangle model, and loops clear → draw → swap buffers until the
-window is asked to close, then deletes the VAOs/VBOs, the shader
-programs and the window, and logs the run. There is no scene, no
-editor, no audio, no input mapping, no settings screen, no physics,
-no animation, no scripting, no asset importer, no save system and
-no packaging. The move to OpenGL 3.3 core (`#version 330 core`) is
-a Phase 2 decision, not a property of the triangle.
+One white triangle — now loaded from a scene file, not hardcoded.
+`Main` loads the config, loads `assets/scenes/triangle.scene.json`
+(or a scene path given as the first argument), creates a GLFW
+window (OpenGL 3.2 core, GLSL `#version 150 core`), and loops
+scheduler → render → swap buffers until the window is asked to
+close, then deletes the VAOs/VBOs, the shader programs and the
+window, and logs the run. The scene format is documented in
+`docs/scene-format.md`; the ECS decision is ADR 0004. There is
+no editor, no audio, no input mapping, no settings screen, no
+physics, no animation, no scripting, no asset importer, no save
+system and no packaging. The move to OpenGL 3.3 core
+(`#version 330 core`) is a Phase 2 decision, not a property of
+the triangle.
 
 ## Verified baseline (Phase 0, from `build.gradle`)
 

@@ -8,9 +8,20 @@ import org.lwjgl.Version;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import renderEngine.Model;
+import renderEngine.PrimitiveMeshes;
+import scene.Entity;
+import scene.MeshRenderer;
+import scene.Scene;
+import scene.SceneLoadException;
+import scene.SceneSerializer;
+import scene.SystemScheduler;
+import scene.Transform;
+import scene.TransformSystem;
+
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import static loader.Loader.cleanMemory;
-import static loader.Loader.createModel;
 import static renderEngine.RenderManager.closeDisplay;
 import static renderEngine.RenderManager.createDisplay;
 import static renderEngine.RenderManager.isCloseRequested;
@@ -30,10 +41,23 @@ import static renderEngine.Renderer.draw;
  * the log file alone reconstructs what happened — Java and LWJGL
  * versions, window size, shader compile results, frames rendered,
  * elapsed time, and any GPU resource not freed.</p>
+ *
+ * <p>Phase 1 (Issue 06): the triangle is no longer hard-coded.
+ * Main loads a {@code .scene.json} file (default
+ * {@code assets/scenes/triangle.scene.json}, or the path in
+ * {@code args[0]}), runs it through a {@link SystemScheduler}
+ * (transform system first, so world matrices are current before
+ * rendering), and draws every visible entity that carries a
+ * {@link Transform} and a {@link MeshRenderer}. The loop is the
+ * plan's: read input → scheduler.update(scene, dt) → render(scene)
+ * (Chapter 02 §2.3.4).</p>
  */
 public class Main {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(Main.class);
+
+    /** The scene loaded when no path is given on the command line. */
+    static final Path DEFAULT_SCENE = Paths.get("assets", "scenes", "triangle.scene.json");
 
     public static void main(String[] args) {
         Config config = Config.loadDefault();
@@ -48,23 +72,33 @@ public class Main {
         long startedAtMillis = System.currentTimeMillis();
         createDisplay(config);
 
-        final float[] positions = {
-                -0.66f, -0.66f, +0.0f,
-                +0.66f, -0.66f, +0.0f,
-                +0.00f, +0.66f, +0.0f
-        };
+        Path scenePath = args.length > 0 ? Paths.get(args[0]) : DEFAULT_SCENE;
+        final Scene scene;
+        try {
+            scene = new SceneSerializer().load(scenePath);
+        } catch (SceneLoadException e) {
+            throw new IllegalStateException("Cannot load scene " + scenePath + ": " + e.getMessage(), e);
+        }
+        LOGGER.info("Loaded scene '{}' ({} entities) from {}", scene.name(), scene.entityCount(), scenePath);
 
-        Model model = createModel(positions);
+        SystemScheduler scheduler = new SystemScheduler();
+        scheduler.add(new TransformSystem(), 0);
 
         long frames = 0;
+        long lastFrameNanos = System.nanoTime();
         while (!isCloseRequested()) {
+            long nowNanos = System.nanoTime();
+            float deltaTimeSeconds = (nowNanos - lastFrameNanos) / 1_000_000_000.0f;
+            lastFrameNanos = nowNanos;
+            scheduler.update(scene, deltaTimeSeconds);
             clearScreen();
-            draw(model);
+            renderScene(scene);
             updateDisplay();
             frames++;
         }
 
         cleanMemory();
+        PrimitiveMeshes.clear();
         cleanUp();
         closeDisplay();
 
@@ -73,10 +107,62 @@ public class Main {
         GpuResourceTracker.reportLeaks();
     }
 
-    /** Applies the configured log level to the Logback root logger (ADR 0001). */
+    /** Draws every visible entity with a Transform and a MeshRenderer, in id order. */
+    private static void renderScene(Scene scene) {
+        for (Entity entity : scene.entitiesWith(Transform.class, MeshRenderer.class)) {
+            MeshRenderer meshRenderer = scene.getComponent(entity, MeshRenderer.class);
+            if (!meshRenderer.visible()) {
+                continue;
+            }
+            Model model = PrimitiveMeshes.modelFor(meshRenderer.meshAssetId());
+            if (model == null) {
+                continue;
+            }
+            Transform transform = scene.getComponent(entity, Transform.class);
+            draw(model, transform.worldMatrix().toArray());
+        }
+    }
+
+    /**
+     * Applies the configured log level to the Logback root logger (ADR 0001).
+     *
+     * <p>SLF4J may hand out a substitute factory while another thread is
+     * still initialising the logging backend (SLF4J 2 returns the
+     * substitute while initialisation is ongoing, and only the thread
+     * doing the initialising gets the real one). The SmokeTest hits
+     * exactly that race: its thread loads {@code RenderManager} (and
+     * so initialises SLF4J) while this thread loads {@code Config}.
+     * A blind cast to {@code LoggerContext} then throws a
+     * {@code ClassCastException} before the first log line, and the
+     * app thread dies silently. So wait briefly for the real context
+     * instead of casting; if it never arrives, leave the level from
+     * {@code logback.xml} (INFO) in place rather than crashing the
+     * start — a log level is never worth failing to launch over.</p>
+     */
     private static void applyLogLevel(String levelName) {
-        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        LoggerContext context = waitForLoggerContext();
+        if (context == null) {
+            LOGGER.warn("Logging backend was not ready; keeping the level from logback.xml");
+            return;
+        }
         Level level = Level.toLevel(levelName, Level.INFO);
         context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).setLevel(level);
+    }
+
+    /** Polls for the real Logback context; null if it never appears within ~2 s. */
+    private static LoggerContext waitForLoggerContext() {
+        for (int attempt = 0; attempt < 40; attempt++) {
+            Object factory = LoggerFactory.getILoggerFactory();
+            if (factory instanceof LoggerContext context) {
+                return context;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        return null;
     }
 }
