@@ -97,9 +97,20 @@ public interface RenderBackend {
         void makeCurrent();
         void swapBuffers();
         boolean shouldClose();
+        /** Asks the window to close (the main loop exits at the next frame check). */
+        void requestClose();
         void setViewport(int x, int y, int width, int height);
         /** The driver version string, for the startup log. */
         String versionString();
+        /**
+         * The framebuffer size in pixels. On high-DPI displays this
+         * differs from the window size — the camera aspect ratio
+         * comes from here, never from the window size (Chapter 03
+         * §3.2.1).
+         */
+        int framebufferWidth();
+        /** The framebuffer height in pixels; see {@link #framebufferWidth()}. */
+        int framebufferHeight();
         @Override
         void close();
     }
@@ -148,6 +159,64 @@ public interface RenderBackend {
     void setMat4(int program, String name, float[] columnMajorMatrix);
 
     /**
+     * Uploads an {@code int} uniform (sampler bindings, flags).
+     * A uniform the program does not declare is silently ignored.
+     * Call after {@link #useProgram(int)}.
+     */
+    void setInt(int program, String name, int value);
+
+    /**
+     * Uploads a {@code float} uniform. A uniform the program does
+     * not declare is silently ignored. Call after
+     * {@link #useProgram(int)}.
+     */
+    void setFloat(int program, String name, float value);
+
+    /**
+     * Uploads a {@code vec3} uniform. A uniform the program does
+     * not declare is silently ignored. Call after
+     * {@link #useProgram(int)}.
+     */
+    void setVec3(int program, String name, float x, float y, float z);
+
+    /**
+     * Binds a texture uploaded by {@link #uploadTexture} to a
+     * texture unit, so a sampler uniform set to that unit with
+     * {@link #setInt} samples it. Unit 0 is the first unit.
+     */
+    void bindTexture(int texture, int unit);
+
+    /**
+     * Enables or disables depth testing (Issue 08: on while
+     * drawing the 3D scene, so nearer fragments win regardless
+     * of submission order).
+     */
+    void setDepthTest(boolean enabled);
+
+    /**
+     * Enables or disables writing to the depth buffer. Transparent
+     * draws turn it off (Issue 08: depth-write off, blending on),
+     * so a transparent surface never hides what is behind it.
+     */
+    void setDepthMask(boolean write);
+
+    /**
+     * Enables or disables alpha blending
+     * ({@code SRC_ALPHA, ONE_MINUS_SRC_ALPHA}). Transparent
+     * materials draw with it on, opaque materials with it off.
+     */
+    void setBlending(boolean enabled);
+
+    /**
+     * Enables or disables sRGB encoding of the framebuffer
+     * ({@code GL_FRAMEBUFFER_SRGB}). The PBR shader outputs linear
+     * colour; with this on, the framebuffer converts it to sRGB
+     * (Chapter 03 §3.7: the encoding is enabled explicitly, never
+     * relied on as a default).
+     */
+    void setFramebufferSrgb(boolean enabled);
+
+    /**
      * Uploads texture pixels (8-bit RGBA, row-major, top row first)
      * and returns the native texture handle. {@code srgb} selects
      * the sRGB internal format (albedo maps); linear data (normal,
@@ -170,7 +239,11 @@ public interface RenderBackend {
      */
     void drawMesh(int mesh);
 
-    /** Clears the colour buffer to the given colour. */
+    /**
+     * Clears the colour buffer to the given colour, and the depth
+     * buffer to 1.0 (Issue 08: a 3D scene clears depth every frame
+     * with colour, so a stale depth value can never hide a draw).
+     */
     void clear(float red, float green, float blue, float alpha);
 
     /** The driver version string for the context, for the startup log. */

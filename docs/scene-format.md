@@ -44,13 +44,45 @@ accepted.
 - The name lives on the entity, not in `components`: a `Name`
   entry inside `components` is ignored with a WARN.
 
-## Components (Phase 1)
+## Components (Phase 1, plus `Camera` in Phase 2A)
 
 | Component | Fields | Defaults |
 |---|---|---|
 | `Transform` | `position` [x, y, z] (metres), `rotation` [x, y, z] (Euler angles, degrees, YXZ order), `scale` [x, y, z] | position `[0,0,0]`, rotation `[0,0,0]`, scale `[1,1,1]` |
 | `MeshRenderer` | `mesh` (asset id, required), `material` (asset id), `visible` (boolean), `layer` (integer) | material `"material:white"`, visible `true`, layer `0` |
 | `Parent` | `parentId` (integer, required) | — |
+| `Camera` | `projection` (`"perspective"` or `"orthographic"`), `fovDegrees` (number), `orthoHalfHeight` (number, metres), `near` (number, metres, > 0), `far` (number, metres), `isMain` (boolean) | projection `"perspective"`, `fovDegrees` 60, `orthoHalfHeight` 5, `near` 0.1, `far` 100, `isMain` `false` |
+
+A camera looks down its entity's local −Z axis, right-handed,
+Y-up — the same convention as `Transform` rotation. The
+projection matrix uses the framebuffer aspect ratio (width /
+height), never the window size. The camera's position and
+orientation come from its entity's `Transform`; the component
+holds only the projection.
+
+- **At most one camera may be main.** Two `isMain: true`
+  cameras is a load error naming both. A scene with cameras but
+  no main camera renders through the first camera in id order,
+  with a WARN. A scene with no camera at all renders through the
+  documented default camera — a perspective camera at (0, 1.6, 5)
+  looking at the origin, fov 60°, near 0.1, far 100 — with a WARN.
+  See `scene.Camera` and `scene.CameraSystem`.
+- **`near` must be greater than 0.** A non-positive `near` (or a
+  `far` not greater than `near`) is clamped to the default with a
+  WARN, never a load error — a scene that fails to load over one
+  number is worse than a scene that loads with a warned-about
+  default.
+- **Orthographic** cameras use `orthoHalfHeight` (half the
+  visible height in metres); the visible width is
+  `2 * orthoHalfHeight * aspect`. An isometric view is an
+  orthographic camera at a fixed angle.
+- The `MeshRenderer` mesh ids understood today are the built-in
+  primitives — `primitive:triangle`, `primitive:quad`,
+  `primitive:cube`, `primitive:plane`, `primitive:sphere`,
+  `primitive:cylinder`. An unknown mesh id is a load-time WARN
+  and the entity renders as a magenta cube (Chapter 03 §3.3.1),
+  never a crash and never silently skipped. The material ids are
+  documented in `docs/materials.md`.
 
 Rotation is Euler angles in degrees, applied in YXZ order (yaw
 around Y, then pitch around X, then roll around Z). Position is
@@ -92,3 +124,11 @@ cycle is a load error too. A child’s world matrix is its local
 - `assets/scenes/three-triangles.scene.json` — triangles at
   (-0.6, 0, 0) scale 1, (0, 0, 0) scale 0.5, (0.6, 0, 0) scale
   2. Load it with `./gradlew run --args="assets/scenes/three-triangles.scene.json"`.
+- `assets/scenes/reference-pbr.scene.json` — the Phase 2A
+  reference scene (Chapter 03 §3.8): a checkerboard ground plane,
+  five calibration spheres with metallic 0, 0.25, 0.5, 0.75 and 1
+  at roughness 0.5, a red plastic cube, a steel cylinder, an
+  emissive lantern orb, and a transparent glass pane in front of
+  the middle sphere. The main camera sits at (0, 1.6, 5). Load it
+  with `./gradlew run --args="assets/scenes/reference-pbr.scene.json"`.
+  It is also the visual test's scene (`ReferenceSceneVisualTest`).

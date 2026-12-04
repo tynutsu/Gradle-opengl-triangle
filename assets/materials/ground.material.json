@@ -1,0 +1,13 @@
+{
+  "format": "material",
+  "formatVersion": 1,
+  "name": "ground",
+  "albedo": [
+    0.42,
+    0.35,
+    0.28
+  ],
+  "metallic": 0.0,
+  "roughness": 0.95,
+  "wetness": 0.15
+}

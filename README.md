@@ -1,20 +1,27 @@
 # Gradle OpenGL Triangle
 
-A minimal Java 21 / LWJGL 3.4.1 OpenGL 3.2-era triangle
-(`#version 150 core`), the seed of a game engine. It opens a
-window, loads a scene file, draws the triangle(s) in it, and
-exits cleanly. That is all it does — every later system
-(rendering, editor, audio, physics) is built on top of this
-triangle, in phases, without breaking it. The full plan is in
-`docs/ENGINE_PLAN.md` and the step-by-step action plan in
-`docs/ACTION_PLAN.md`.
+A Java 21 / LWJGL 3.4.1 OpenGL 3.3 engine in the making, grown
+from a single triangle. It opens a window, loads a scene file,
+and draws the scene with a PBR renderer — camera, primitives,
+metallic-roughness materials, sRGB-correct textures, opaque
+then sorted transparency — and exits cleanly. The legacy white
+triangle (OpenGL 3.2, `#version 150 core`) is still there, kept
+only for its golden test. Every later system (editor, audio,
+physics) is built on top of this, in phases, without breaking
+it. The full plan is in `docs/ENGINE_PLAN.md` and the
+step-by-step action plan in `docs/ACTION_PLAN.md`.
 
 Verified starting point: `main` at
 `3f8d1b5efa89e64fae8e29e41b6fddcb1026900d` (30 November 2026).
 Phase 0 (foundations) was built on branch
 `feature/issue-05-phase-0-foundations` from that commit. Phase 1
 (Scene & ECS) was built on branch `feature/issue-06-scene-ecs`
-from `main` at `e1a4cc8d` (the Issue 05 merge).
+from `main` at `e1a4cc8d` (the Issue 05 merge). Phase 11a
+(Asset DB) was built on branch `feature/issue-07-asset-db` from
+`main` at `5b2dafe1` (the Issue 06 merge). Phase 2A (Rendering)
+was built on branch `feature/issue-08-rendering-2a` from `main`
+at `6be60cfb` (the Issue 07 merge), with the RenderBackend
+interface from spike Issue 03 cherry-picked in (ADR 0006).
 
 ## Prerequisites
 
@@ -23,10 +30,11 @@ from `main` at `e1a4cc8d` (the Issue 05 merge).
 - **Gradle wrapper.** No system Gradle is required: use `./gradlew`
   (Windows: `gradlew.bat`). The wrapper downloads Gradle 9.9.3
   on first use.
-- **A GPU/driver supporting OpenGL 3.2.** The triangle requests
-  an OpenGL 3.2 core-profile context with `#version 150 core`
-  shaders. (OpenGL 3.3 core is the target from Phase 2 of the
-  plan; the triangle itself is 3.2-era by design.)
+- **A GPU/driver supporting OpenGL 3.3.** The app requests an
+  OpenGL 3.3 core-profile context with `#version 330 core`
+  shaders (the renderer needs 3.3; the legacy triangle's
+  `#version 150 core` shaders are kept only for its golden
+  test).
 - **Linux / Windows / macOS.** The build includes LWJGL natives
   for all three. On headless Linux, tests need a virtual display
   — see [Running the tests](#running-the-tests).
@@ -36,20 +44,26 @@ from `main` at `e1a4cc8d` (the Issue 05 merge).
 ```sh
 ./gradlew run
 ./gradlew run --args="assets/scenes/three-triangles.scene.json"
+./gradlew run --args="assets/scenes/reference-pbr.scene.json"
 ```
 
 A window titled "Joy Application Tester" opens (1280×720 by
-default) and shows a white triangle on a blue background. Close
-the window to exit. The run is logged to the console and to
-`logs/engine.log` — startup (Java and LWJGL versions, window
-size, OpenGL version/vendor/renderer, shader compile results)
-and shutdown (frames rendered, elapsed time, leaked GPU
-resources, which must be zero).
+default). The default scene shows a white triangle on a blue
+background; the reference PBR scene shows a checkerboard ground,
+five calibration spheres (metallic 0 → 1), a red plastic cube, a
+steel cylinder, an emissive lantern and a glass pane, lit by a
+fixed directional light. Close the window to exit. The run is
+logged to the console and to `logs/engine.log` — startup (Java
+and LWJGL versions, window size, OpenGL version/vendor/renderer,
+shader compile results) and shutdown (frames rendered, elapsed
+time, profiler averages, leaked GPU resources, which must be
+zero).
 
 What is drawn comes from a scene file, not from code:
 `./gradlew run` loads `assets/scenes/triangle.scene.json`; pass
 a scene path as the first argument to load another one. The
-format is documented in `docs/scene-format.md`.
+format is documented in `docs/scene-format.md`; the renderer in
+`docs/rendering.md`, the materials in `docs/materials.md`.
 
 Window size, title, vsync and log level come from
 `config/engine.json` (shipped defaults) and can be overridden in
@@ -85,9 +99,12 @@ the unit layer finishes in under 5 seconds.
 │   └── user-settings.json       # generated on first run, git-ignored
 ├── assets/
 │   ├── .assetdb.json            # generated asset database, git-ignored
+│   ├── materials/               # .material.json files (PBR, see docs/materials.md)
+│   ├── textures/                # texture PNGs
 │   └── scenes/
 │       ├── triangle.scene.json      # default scene: one triangle
-│       └── three-triangles.scene.json # three triangles, three scales
+│       ├── three-triangles.scene.json # three triangles, three scales
+│       └── reference-pbr.scene.json # Phase 2A reference scene
 ├── docs/
 │   ├── ENGINE_PLAN.md           # the game-engine plan (Draft 2)
 │   ├── ACTION_PLAN.md           # the 49 issues, in order
@@ -96,30 +113,41 @@ the unit layer finishes in under 5 seconds.
 │   ├── lifecycle.md             # creation/destruction order, leak tracker
 │   ├── reference-hardware.md    # machines the triangle is verified on
 │   ├── scene-format.md          # .scene.json format and rules
+│   ├── rendering.md             # PBR renderer, camera, primitives, sRGB
+│   ├── materials.md             # .material.json format and rules
 │   ├── assets.md                # asset database, importers, hot reload
-│   └── decisions/               # ADRs 0001–0005, 0010
+│   └── decisions/               # ADRs 0001–0007, 0010
 ├── src/main/java/
 │   ├── applicationMain/         # Main: entry point and game loop
 │   ├── constants/               # AttributeList (vertex attribute indices)
 │   ├── assets/                  # AssetDatabase, AssetWatcher,
 │   │                           # HotReloadService, texture/audio importers
 │   ├── core/                    # Config, JSON loading
+│   │   └── render/              # RenderBackend, DesktopGlBackend,
+│   │                           # GlesBackend, GlslDialect (ADR 0006)
 │   ├── loader/                  # Loader (VAOs/VBOs), GpuResourceTracker
-│   ├── renderEngine/            # RenderManager, Renderer, Model,
+│   ├── renderEngine/            # PbrRenderer, Mesh, MeshCache,
+│   │                           # Material, MaterialLibrary, TextureLoader,
+│   │                           # Srgb, Brdf, FrameProfiler; legacy:
+│   │                           # RenderManager, Renderer, Model,
 │   │                           # ShaderManager, ShaderProgram,
 │   │                           # PrimitiveMeshes
 │   └── scene/                   # Entity, Scene, System, SystemScheduler,
-│                                # TransformSystem, components,
-│                                # SceneSerializer, Vec3, Mat4
+│                                # TransformSystem, components (incl. Camera),
+│                                # CameraSystem, SceneSerializer, Vec3, Mat4
 ├── src/main/resources/
 │   ├── logback.xml              # console + rotating file logging
-│   └── shaders/                 # triangle.vert, triangle.frag (#version 150)
+│   └── shaders/                 # pbr.vert, pbr.frag (#version 330 core);
+│                                # triangle-legacy.vert/.frag (#version 150)
 ├── src/test/java/               # tests, mirroring src/main, tagged by layer
 └── src/test/resources/renderEngine/
     ├── golden-triangle-16x9.png # 512×288
     ├── golden-triangle-4x3.png  # 512×384
     ├── golden-triangle-1x1.png  # 256×256
-    └── golden-three-triangles-16x9.png # 512×288
+    ├── golden-three-triangles-16x9.png # 512×288
+    ├── golden-reference-pbr-16x9.png # 512×288
+    ├── golden-reference-pbr-4x3.png  # 512×384
+    └── golden-reference-pbr-1x1.png  # 256×256
 ```
 
 ## Versions
@@ -129,7 +157,7 @@ the unit layer finishes in under 5 seconds.
 | Java | 21 |
 | Gradle | 9.9.3 (via wrapper) |
 | LWJGL | 3.4.1 (BOM; modules `lwjgl`, `lwjgl-glfw`, `lwjgl-opengl`) |
-| OpenGL context | 3.2 core, GLSL `#version 150 core` |
+| OpenGL context | 3.3 core, GLSL `#version 330 core` (legacy triangle: 3.2, `#version 150 core`) |
 | GLFW | via LWJGL 3.4.1 |
 | SLF4J / Logback | 2.0.17 / 1.5.18 |
 | Jackson Databind | 2.18.2 |

@@ -16,40 +16,50 @@ caught in review, not a style preference.
 | `core` | Config, JSON loading, logging setup (via SLF4J) — the foundations every phase uses | Nothing engine-specific; only JDK + Jackson + SLF4J |
 | `core.render` | `RenderBackend` interface (context, shader compilation, texture upload, draw submission), `GlslDialect` (`#version 330 core` vs `#version 300 es` + precision lines), `DesktopGlBackend` (GLFW + OpenGL 3.3 core), `GlesBackend` (dialect-correct, GL calls unimplemented until Issue 36) | `core` (logging only) + JDK + LWJGL |
 | `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `scene`, `renderEngine`, `loader` |
-| `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`), `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
-| `renderEngine` | `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader` |
+| `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`, `Camera`), `CameraSystem`, `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
+| `renderEngine` | `PbrRenderer` (camera, primitives, PBR materials, sRGB textures, transparency, profiler), `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`; legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not) |
 | `loader` | `Loader` (VAOs/VBOs), `GpuResourceTracker` | `core` |
 | `assets` | `AssetDatabase`, `AssetWatcher`, `HotReloadService`, importers (`TextureImporter`, `AudioImporter`), `AssetRecord`, `AssetId`, `AssetType` | `core` (logging only) + JDK + Jackson |
 | `constants` | `AttributeList` (vertex attribute indices) | `core` |
 
-`renderEngine` does not import `scene`: the renderer draws a
+The legacy `Renderer` does not import `scene`: it draws a
 `Model` with a matrix it is given, and knows nothing about
-entities. `scene` does not import `renderEngine`: the scene
-holds a mesh asset id, and `Main` resolves it through
-`PrimitiveMeshes`.
+entities. The PBR renderer (`PbrRenderer`) does import `scene`
+— it resolves the camera, the entities and their materials
+itself, which is its job (Chapter 03 §3.2). `scene` does not
+import `renderEngine`: the scene holds asset ids, and the
+renderer resolves them. That one-way direction is the rule;
+the table above is the current map.
 
 Packages not yet created — one per system, created in its phase:
 `audio`, `input`, `editor`, `physics`, `animation`,
 `scripting`, `ui`, `persistence`, `platform`.
 
-## What exists today (Phase 11a)
+## What exists today (Phase 2A)
 
-One white triangle — now loaded from a scene file, not hardcoded.
-`Main` loads the config, loads the asset database
-(`assets/.assetdb.json`, rebuilt by scanning when it is missing),
-starts hot reload when `engine.hotReload` is on, loads
-`assets/scenes/triangle.scene.json` (or a scene path given as the
-first argument), creates a GLFW window (OpenGL 3.2 core, GLSL
-`#version 150 core`), and loops scheduler → render → swap
+A PBR renderer, not just a triangle. `Main` loads the config,
+loads the asset database (`assets/.assetdb.json`, rebuilt by
+scanning when it is missing), starts hot reload when
+`engine.hotReload` is on, creates a GLFW window through the
+`DesktopGlBackend` (OpenGL 3.3 core), loads a scene file
+(default `assets/scenes/triangle.scene.json`, or a scene path
+given as the first argument), pre-loads every mesh, material
+and texture the scene uses, and loops scheduler → render → swap
 buffers until the window is asked to close, then deletes the
-VAOs/VBOs, the shader programs and the window, and logs the run.
-The scene format is documented in `docs/scene-format.md`; the ECS
-decision is ADR 0004; the asset pipeline is documented in
-`docs/assets.md` and decided in ADR 0005. There is no editor, no
-audio, no input mapping, no settings screen, no physics, no
-animation, no scripting, no save system and no packaging. The
-move to OpenGL 3.3 core (`#version 330 core`) is a Phase 2
-decision, not a property of the triangle.
+program, the meshes and the textures, closes the window, and
+logs the run with the profiler averages. The renderer draws the
+scene through its main camera with PBR materials (metallic-
+roughness, Cook-Torrance GGX), sRGB-correct textures, opaque
+then sorted transparency, and a fixed directional light; the
+full pipeline is documented in `docs/rendering.md` and decided
+in ADR 0007, the material format in `docs/materials.md`, the
+scene format (including `Camera`) in `docs/scene-format.md`.
+The reference scene is `assets/scenes/reference-pbr.scene.json`.
+The legacy white triangle still exists — `Renderer` with
+`#version 150 core` shaders, now named `triangle-legacy` — kept
+only for its golden visual test. There is no editor, no audio,
+no input mapping, no settings screen, no physics, no animation,
+no scripting, no save system and no packaging.
 
 ## RenderBackend (spike Issue 03, ADR 0006)
 
@@ -66,9 +76,10 @@ links through it on a 3.3 core context. `GlesBackend` is
 dialect-correct but its GL-calling methods throw until Issue 36
 implements them on a real Android device — the ES pair has not
 been compiled on a real ES compiler in this sandbox. The
-interface is not yet wired in: `Renderer`, `ShaderProgram` and
-`Loader` still call GL directly until Issue 08 rewrites them
-against it.
+interface is now wired in by Issue 08: `PbrRenderer` calls GL
+only through it. The legacy `Renderer`, `ShaderProgram` and
+`Loader` still call GL directly — they are the legacy triangle
+path, kept only for its golden test (ADR 0007).
 
 ## Verified baseline (Phase 0, from `build.gradle`)
 

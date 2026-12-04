@@ -17,9 +17,11 @@ import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_PROFILE;
 import static org.lwjgl.glfw.GLFW.GLFW_RESIZABLE;
+import static org.lwjgl.glfw.GLFW.GLFW_SRGB_CAPABLE;
 import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
 import static org.lwjgl.glfw.GLFW.GLFW_VISIBLE;
 import static org.lwjgl.glfw.GLFW.glfwCreateWindow;
+import static org.lwjgl.glfw.GLFW.glfwGetFramebufferSize;
 import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
 import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
 import static org.lwjgl.glfw.GLFW.glfwInit;
@@ -32,12 +34,18 @@ import static org.lwjgl.glfw.GLFW.glfwSwapInterval;
 import static org.lwjgl.glfw.GLFW.glfwTerminate;
 import static org.lwjgl.glfw.GLFW.glfwWindowHint;
 import static org.lwjgl.glfw.GLFW.glfwWindowShouldClose;
+import static org.lwjgl.opengl.GL11.GL_BLEND;
 import static org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT;
+import static org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT;
+import static org.lwjgl.opengl.GL11.GL_DEPTH_TEST;
 import static org.lwjgl.opengl.GL11.GL_FLOAT;
 import static org.lwjgl.opengl.GL11.GL_LINEAR;
+import static org.lwjgl.opengl.GL11.GL_LINEAR_MIPMAP_LINEAR;
+import static org.lwjgl.opengl.GL11.GL_ONE_MINUS_SRC_ALPHA;
 import static org.lwjgl.opengl.GL11.GL_RENDERER;
 import static org.lwjgl.opengl.GL11.GL_RGBA;
 import static org.lwjgl.opengl.GL11.GL_RGBA8;
+import static org.lwjgl.opengl.GL11.GL_SRC_ALPHA;
 import static org.lwjgl.opengl.GL21.GL_SRGB8_ALPHA8;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER;
@@ -65,6 +73,19 @@ import static org.lwjgl.opengl.GL15.glBindBuffer;
 import static org.lwjgl.opengl.GL15.glBufferData;
 import static org.lwjgl.opengl.GL15.glDeleteBuffers;
 import static org.lwjgl.opengl.GL15.glGenBuffers;
+import static org.lwjgl.opengl.GL11.GL_REPEAT;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T;
+import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
+import static org.lwjgl.opengl.GL13.glActiveTexture;
+import static org.lwjgl.opengl.GL11.glBlendFunc;
+import static org.lwjgl.opengl.GL11.glDepthMask;
+import static org.lwjgl.opengl.GL11.glDisable;
+import static org.lwjgl.opengl.GL11.glEnable;
+import static org.lwjgl.opengl.GL11.glGetFloat;
+import static org.lwjgl.opengl.GL11.glTexParameterf;
+import static org.lwjgl.opengl.EXTTextureFilterAnisotropic.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT;
+import static org.lwjgl.opengl.EXTTextureFilterAnisotropic.GL_TEXTURE_MAX_ANISOTROPY_EXT;
 import static org.lwjgl.opengl.GL20.GL_COMPILE_STATUS;
 import static org.lwjgl.opengl.GL20.GL_FRAGMENT_SHADER;
 import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
@@ -84,12 +105,17 @@ import static org.lwjgl.opengl.GL20.glGetShaderi;
 import static org.lwjgl.opengl.GL20.glGetUniformLocation;
 import static org.lwjgl.opengl.GL20.glLinkProgram;
 import static org.lwjgl.opengl.GL20.glShaderSource;
+import static org.lwjgl.opengl.GL20.glUniform1f;
+import static org.lwjgl.opengl.GL20.glUniform1i;
+import static org.lwjgl.opengl.GL20.glUniform3f;
 import static org.lwjgl.opengl.GL20.glUniformMatrix4fv;
 import static org.lwjgl.opengl.GL20.glUseProgram;
 import static org.lwjgl.opengl.GL20.glVertexAttribPointer;
+import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_SRGB;
 import static org.lwjgl.opengl.GL30.glBindVertexArray;
 import static org.lwjgl.opengl.GL30.glDeleteVertexArrays;
 import static org.lwjgl.opengl.GL30.glGenVertexArrays;
+import static org.lwjgl.opengl.GL30.glGenerateMipmap;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
 /**
@@ -148,6 +174,13 @@ public class DesktopGlBackend implements RenderBackend {
         glfwDefaultWindowHints();
         glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+        // The PBR renderer outputs linear colour and relies on
+        // GL_FRAMEBUFFER_SRGB to encode it — but that conversion
+        // only happens for an sRGB-capable framebuffer, so the
+        // window must ask for one (Chapter 03 §3.7). Without
+        // this hint the enable is a no-op and the picture comes
+        // out dark.
+        glfwWindowHint(GLFW_SRGB_CAPABLE, GLFW_TRUE);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, MAJOR_VERSION);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, MINOR_VERSION);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
@@ -236,6 +269,69 @@ public class DesktopGlBackend implements RenderBackend {
     }
 
     @Override
+    public void setInt(int program, String name, int value) {
+        int location = glGetUniformLocation(program, name);
+        if (location >= 0) {
+            glUniform1i(location, value);
+        }
+    }
+
+    @Override
+    public void setFloat(int program, String name, float value) {
+        int location = glGetUniformLocation(program, name);
+        if (location >= 0) {
+            glUniform1f(location, value);
+        }
+    }
+
+    @Override
+    public void setVec3(int program, String name, float x, float y, float z) {
+        int location = glGetUniformLocation(program, name);
+        if (location >= 0) {
+            glUniform3f(location, x, y, z);
+        }
+    }
+
+    @Override
+    public void bindTexture(int texture, int unit) {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glBindTexture(GL_TEXTURE_2D, texture);
+    }
+
+    @Override
+    public void setDepthTest(boolean enabled) {
+        if (enabled) {
+            glEnable(GL_DEPTH_TEST);
+        } else {
+            glDisable(GL_DEPTH_TEST);
+        }
+    }
+
+    @Override
+    public void setDepthMask(boolean write) {
+        glDepthMask(write);
+    }
+
+    @Override
+    public void setBlending(boolean enabled) {
+        if (enabled) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        } else {
+            glDisable(GL_BLEND);
+        }
+    }
+
+    @Override
+    public void setFramebufferSrgb(boolean enabled) {
+        if (enabled) {
+            glEnable(GL_FRAMEBUFFER_SRGB);
+        } else {
+            glDisable(GL_FRAMEBUFFER_SRGB);
+        }
+    }
+
+    @Override
     public int uploadTexture(TextureSpec spec, ByteBuffer pixels) {
         int expected = spec.width() * spec.height() * 4;
         if (pixels.remaining() != expected) {
@@ -249,8 +345,19 @@ public class DesktopGlBackend implements RenderBackend {
         int internalFormat = spec.srgb() ? GL_SRGB8_ALPHA8 : GL_RGBA8;
         glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, spec.width(), spec.height(),
                 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        // Mipmaps so a texture viewed at an angle or from far away
+        // does not shimmer (Chapter 03 §3.7). The anisotropy is
+        // capped at 8x — a higher value costs fill rate for a gain
+        // the reference scenes do not need.
+        glGenerateMipmap(GL_TEXTURE_2D);
+        if (GL.getCapabilities().GL_EXT_texture_filter_anisotropic) {
+            float max = glGetFloat(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+            glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8.0f, max));
+        }
         glBindTexture(GL_TEXTURE_2D, 0);
         return texture;
     }
@@ -323,7 +430,7 @@ public class DesktopGlBackend implements RenderBackend {
     @Override
     public void clear(float red, float green, float blue, float alpha) {
         glClearColor(red, green, blue, alpha);
-        glClear(GL_COLOR_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
     @Override
@@ -369,6 +476,11 @@ public class DesktopGlBackend implements RenderBackend {
         }
 
         @Override
+        public void requestClose() {
+            glfwSetWindowShouldClose(window, true);
+        }
+
+        @Override
         public void setViewport(int x, int y, int width, int height) {
             glViewport(x, y, width, height);
         }
@@ -376,6 +488,22 @@ public class DesktopGlBackend implements RenderBackend {
         @Override
         public String versionString() {
             return glGetString(GL_VERSION);
+        }
+
+        @Override
+        public int framebufferWidth() {
+            int[] width = new int[1];
+            int[] height = new int[1];
+            glfwGetFramebufferSize(window, width, height);
+            return width[0];
+        }
+
+        @Override
+        public int framebufferHeight() {
+            int[] width = new int[1];
+            int[] height = new int[1];
+            glfwGetFramebufferSize(window, width, height);
+            return height[0];
         }
 
         @Override

@@ -40,8 +40,8 @@ import static org.lwjgl.opengl.GL20.glUseProgram;
  * therefore white (255, 255, 255), never the clear colour.</p>
  *
  * <p>The GLSL source lives in files, not in Java strings:
- * {@code src/main/resources/shaders/triangle.vert} and
- * {@code src/main/resources/shaders/triangle.frag}. This constructor
+ * {@code src/main/resources/shaders/triangle-legacy.vert} and
+ * {@code src/main/resources/shaders/triangle-legacy.frag}. This constructor
  * takes their classpath paths and loads them with
  * {@code getResourceAsStream}, failing clearly if a file is missing.</p>
  *
@@ -63,9 +63,9 @@ public class ShaderProgram {
 
     /**
      * @param vertexShaderPath   classpath path of the vertex shader,
-     *                           e.g. "/shaders/triangle.vert"
+     *                           e.g. "/shaders/triangle-legacy.vert"
      * @param fragmentShaderPath classpath path of the fragment shader,
-     *                           e.g. "/shaders/triangle.frag"
+     *                           e.g. "/shaders/triangle-legacy.frag"
      * @param attributeLocations vertex attribute name to location,
      *                           e.g. {"position": 0}; bound with
      *                           glBindAttribLocation before linking

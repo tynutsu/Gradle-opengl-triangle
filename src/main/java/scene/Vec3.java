@@ -23,6 +23,27 @@ public record Vec3(float x, float y, float z) {
         return new Vec3(x + other.x, y + other.y, z + other.z);
     }
 
+    /** Component-wise subtraction. */
+    public Vec3 subtract(Vec3 other) {
+        return new Vec3(x - other.x, y - other.y, z - other.z);
+    }
+
+    /** The cross product of this vector and {@code other}. */
+    public Vec3 cross(Vec3 other) {
+        return new Vec3(y * other.z - z * other.y, z * other.x - x * other.z, x * other.y - y * other.x);
+    }
+
+    /** The dot product of this vector and {@code other}. */
+    public float dot(Vec3 other) {
+        return x * other.x + y * other.y + z * other.z;
+    }
+
+    /** Returns a normalised copy of this vector; the zero vector normalises to itself. */
+    public Vec3 normalised() {
+        float length = (float) Math.sqrt(x * x + y * y + z * z);
+        return length == 0 ? this : new Vec3(x / length, y / length, z / length);
+    }
+
     /** True when every component is within {@code epsilon} of the other's. */
     public boolean epsilonEquals(Vec3 other, float epsilon) {
         return Math.abs(x - other.x) <= epsilon

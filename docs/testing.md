@@ -7,7 +7,7 @@
 | Unit | `src/test/java/...`, mirroring `src/main` | Pure logic: config rules, the leak tracker, `Model` data, attribute indices, shader source loading; scene math, ECS rules, scheduler order and clamping, serializer round-trips and rejection cases (no GL context) | JVM only, no GL context | < 5 s total |
 | Integration | `src/test/java/.../*IntegrationTest.java` | Two or more real classes together, still no window: e.g. `Loader` + `Model` VAO creation in a headless GL context; `SceneRenderIntegrationTest` loads the three-triangles scene, runs the scheduler and renders it, then compares with its golden image | Headless GL via `TestGlContext`, under `xvfb-run` | < 30 s |
 | Smoke | `SmokeTest` in `applicationMain` | The application starts, creates a window, runs frames, exits, no uncaught exception, zero leaked GPU resources in the log | `xvfb-run` | < 60 s |
-| Visual / golden | `RenderContentTest` (parameterised) | Rendered pixels match the golden PNGs within tolerance, at 16:9, 4:3 and 1:1 | `xvfb-run`, fixed viewport sizes | < 60 s |
+| Visual / golden | `RenderContentTest` (parameterised), `ReferenceSceneVisualTest` | Rendered pixels match the golden PNGs within tolerance, at 16:9, 4:3 and 1:1 | `xvfb-run`, fixed viewport sizes | < 60 s |
 
 Rules: unit tests must never create a GLFW window or GL context —
 if one does, it is misclassified and must be moved. Integration
@@ -48,6 +48,15 @@ project's visual contract:
   checks individual points inside and outside each triangle, so
   a wrong transform fails even if the golden were regenerated
   from a wrong render.
+- `golden-reference-pbr-16x9.png` — 512×288, `golden-reference-pbr-4x3.png` —
+  512×384, `golden-reference-pbr-1x1.png` — 256×256: the Phase 2A
+  reference PBR scene, compared by `ReferenceSceneVisualTest`.
+  The test also checks individual points — sky, ground, centre
+  calibration sphere, red cube, lantern, and the glass blend —
+  so a wrong material or light fails even if the golden were
+  regenerated from a wrong render. The glass point is computed:
+  the test derives the expected blended pixel from `Brdf` and
+  `Srgb` in Java, so it cannot pass by construction.
 
 How they were captured: a hidden window at the fixed size above,
 clear colour RGB (31, 0, 247) — `Renderer`'s RED 0.12, GREEN 0.00,

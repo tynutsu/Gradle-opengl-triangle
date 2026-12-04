@@ -105,8 +105,8 @@ class RenderBackendTest {
         // and accept them once the line (the backend's job) is
         // removed. That is the rule the spike enforces, applied to
         // the shaders the project already has.
-        String vert = readResource("/shaders/triangle.vert");
-        String frag = readResource("/shaders/triangle.frag");
+        String vert = readResource("/shaders/triangle-legacy.vert");
+        String frag = readResource("/shaders/triangle-legacy.frag");
         assertThrows(IllegalArgumentException.class,
                 () -> GlslDialect.DESKTOP_330_CORE.prepare(ShaderStage.VERTEX, vert));
         assertThrows(IllegalArgumentException.class,

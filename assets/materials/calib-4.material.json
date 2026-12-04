@@ -1,0 +1,12 @@
+{
+  "format": "material",
+  "formatVersion": 1,
+  "name": "calib-4",
+  "albedo": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "metallic": 1.0,
+  "roughness": 0.5
+}

@@ -91,6 +91,46 @@ public class GlesBackend implements RenderBackend {
     }
 
     @Override
+    public void setInt(int program, String name, int value) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setFloat(int program, String name, float value) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setVec3(int program, String name, float x, float y, float z) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void bindTexture(int texture, int unit) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setDepthTest(boolean enabled) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setDepthMask(boolean write) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setBlending(boolean enabled) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setFramebufferSrgb(boolean enabled) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
     public int uploadTexture(TextureSpec spec, ByteBuffer pixels) {
         throw new UnsupportedOperationException(NOT_IMPLEMENTED);
     }
