@@ -18,6 +18,7 @@ caught in review, not a style preference.
 | `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`), `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
 | `renderEngine` | `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader` |
 | `loader` | `Loader` (VAOs/VBOs), `GpuResourceTracker` | `core` |
+| `assets` | `AssetDatabase`, `AssetWatcher`, `HotReloadService`, importers (`TextureImporter`, `AudioImporter`), `AssetRecord`, `AssetId`, `AssetType` | `core` (logging only) + JDK + Jackson |
 | `constants` | `AttributeList` (vertex attribute indices) | `core` |
 
 `renderEngine` does not import `scene`: the renderer draws a
@@ -27,24 +28,27 @@ holds a mesh asset id, and `Main` resolves it through
 `PrimitiveMeshes`.
 
 Packages not yet created — one per system, created in its phase:
-`audio`, `input`, `editor`, `assets`, `physics`, `animation`,
+`audio`, `input`, `editor`, `physics`, `animation`,
 `scripting`, `ui`, `persistence`, `platform`.
 
-## What exists today (Phase 1)
+## What exists today (Phase 11a)
 
 One white triangle — now loaded from a scene file, not hardcoded.
-`Main` loads the config, loads `assets/scenes/triangle.scene.json`
-(or a scene path given as the first argument), creates a GLFW
-window (OpenGL 3.2 core, GLSL `#version 150 core`), and loops
-scheduler → render → swap buffers until the window is asked to
-close, then deletes the VAOs/VBOs, the shader programs and the
-window, and logs the run. The scene format is documented in
-`docs/scene-format.md`; the ECS decision is ADR 0004. There is
-no editor, no audio, no input mapping, no settings screen, no
-physics, no animation, no scripting, no asset importer, no save
-system and no packaging. The move to OpenGL 3.3 core
-(`#version 330 core`) is a Phase 2 decision, not a property of
-the triangle.
+`Main` loads the config, loads the asset database
+(`assets/.assetdb.json`, rebuilt by scanning when it is missing),
+starts hot reload when `engine.hotReload` is on, loads
+`assets/scenes/triangle.scene.json` (or a scene path given as the
+first argument), creates a GLFW window (OpenGL 3.2 core, GLSL
+`#version 150 core`), and loops scheduler → render → swap
+buffers until the window is asked to close, then deletes the
+VAOs/VBOs, the shader programs and the window, and logs the run.
+The scene format is documented in `docs/scene-format.md`; the ECS
+decision is ADR 0004; the asset pipeline is documented in
+`docs/assets.md` and decided in ADR 0005. There is no editor, no
+audio, no input mapping, no settings screen, no physics, no
+animation, no scripting, no save system and no packaging. The
+move to OpenGL 3.3 core (`#version 330 core`) is a Phase 2
+decision, not a property of the triangle.
 
 ## Verified baseline (Phase 0, from `build.gradle`)
 

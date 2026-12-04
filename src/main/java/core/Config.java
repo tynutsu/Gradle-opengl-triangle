@@ -39,6 +39,8 @@ public final class Config {
     public static final String DEFAULT_WINDOW_TITLE = "Joy Application Tester";
     public static final boolean DEFAULT_VSYNC = true;
     public static final String DEFAULT_LOG_LEVEL = "INFO";
+    /** Chapter 13 §13.4: hot reload is on in development, off in a shipped build. */
+    public static final boolean DEFAULT_HOT_RELOAD = true;
 
     private final Map<String, Object> values;
 
@@ -100,6 +102,11 @@ public final class Config {
         return stringValue("logLevel", DEFAULT_LOG_LEVEL);
     }
 
+    /** Whether the asset watcher runs (Chapter 13 §13.4): on in development, off in release. */
+    public boolean hotReload() {
+        return booleanValue("hotReload", DEFAULT_HOT_RELOAD);
+    }
+
     /** Generic lookup: the stored value, or {@code fallback} if the key is absent or the wrong type. */
     @SuppressWarnings("unchecked")
     public <T> T get(String key, T fallback) {
@@ -143,8 +150,9 @@ public final class Config {
                   "windowHeight": %d,
                   "windowTitle": "%s",
                   "vsync": %b,
-                  "logLevel": "%s"
+                  "logLevel": "%s",
+                  "hotReload": %b
                 }
-                """.formatted(windowWidth(), windowHeight(), windowTitle(), vsync(), logLevel());
+                """.formatted(windowWidth(), windowHeight(), windowTitle(), vsync(), logLevel(), hotReload());
     }
 }

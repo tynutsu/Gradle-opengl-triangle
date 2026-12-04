@@ -83,9 +83,11 @@ the unit layer finishes in under 5 seconds.
 ├── config/
 │   ├── engine.json              # shipped defaults (window, vsync, log level)
 │   └── user-settings.json       # generated on first run, git-ignored
-├── assets/scenes/
-│   ├── triangle.scene.json      # default scene: one triangle
-│   └── three-triangles.scene.json # three triangles, three scales
+├── assets/
+│   ├── .assetdb.json            # generated asset database, git-ignored
+│   └── scenes/
+│       ├── triangle.scene.json      # default scene: one triangle
+│       └── three-triangles.scene.json # three triangles, three scales
 ├── docs/
 │   ├── ENGINE_PLAN.md           # the game-engine plan (Draft 2)
 │   ├── ACTION_PLAN.md           # the 49 issues, in order
@@ -94,10 +96,13 @@ the unit layer finishes in under 5 seconds.
 │   ├── lifecycle.md             # creation/destruction order, leak tracker
 │   ├── reference-hardware.md    # machines the triangle is verified on
 │   ├── scene-format.md          # .scene.json format and rules
-│   └── decisions/               # ADRs 0001–0004, 0010
+│   ├── assets.md                # asset database, importers, hot reload
+│   └── decisions/               # ADRs 0001–0005, 0010
 ├── src/main/java/
 │   ├── applicationMain/         # Main: entry point and game loop
 │   ├── constants/               # AttributeList (vertex attribute indices)
+│   ├── assets/                  # AssetDatabase, AssetWatcher,
+│   │                           # HotReloadService, texture/audio importers
 │   ├── core/                    # Config, JSON loading
 │   ├── loader/                  # Loader (VAOs/VBOs), GpuResourceTracker
 │   ├── renderEngine/            # RenderManager, Renderer, Model,
