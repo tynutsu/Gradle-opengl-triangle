@@ -13,7 +13,7 @@ caught in review, not a style preference.
 
 | Package | Contents | May depend on |
 |---|---|---|
-| `core` | Config, JSON loading, logging setup (via SLF4J) — the foundations every phase uses | Nothing engine-specific; only JDK + Jackson + SLF4J |
+| `core` | Config, JSON loading, logging setup (via SLF4J), `core.render.RenderBackend` contract | Nothing engine-specific; only JDK + Jackson + SLF4J |
 | `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `scene`, `renderEngine`, `loader` |
 | `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`), `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
 | `renderEngine` | `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader` |
@@ -30,6 +30,11 @@ holds a mesh asset id, and `Main` resolves it through
 Packages not yet created — one per system, created in its phase:
 `audio`, `input`, `editor`, `physics`, `animation`,
 `scripting`, `ui`, `persistence`, `platform`.
+
+`core.render` is the API-only rendering boundary for Phase 2 and
+Chapter 18. It has no graphics-library dependency; the DesktopGL and
+GLES implementations belong outside `core` and are not implemented
+yet. The existing Phase 0–1 `renderEngine` still calls LWJGL directly.
 
 ## What exists today (Phase 11a)
 

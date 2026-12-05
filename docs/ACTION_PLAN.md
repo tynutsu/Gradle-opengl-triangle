@@ -227,9 +227,9 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Draft `RenderBackend` in `core/render/` on a spike branch
-- [ ] Compile one shader pair through both version paths (or document why one path cannot be tested yet)
-- [ ] Record the interface decision in `docs/decisions/` and Chapter 03 §3.1a
+- [x] Draft `RenderBackend` in `core/render/` on a spike branch
+- [x] Compile one shader pair through both version paths (or document why one path cannot be tested yet) — runtime compilation is unavailable until backends exist; see ADR 0011
+- [x] Record the interface decision in `docs/decisions/` and Chapter 03 §3.1a
 
 ### Acceptance Criteria
 
