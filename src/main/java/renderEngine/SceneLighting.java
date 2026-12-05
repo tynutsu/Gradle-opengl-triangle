@@ -21,15 +21,14 @@ import scene.Scene;
 import scene.Transform;
 import scene.Vec3;
 
-/** Owns scene-light uniforms, shadow maps, the procedural sky and IBL lookup textures. */
+/** Owns scene-light uniforms, shadow maps, the procedural sky and diffuse IBL texture. */
 final class SceneLighting {
 
     static final Vec3 SKY_ZENITH = new Vec3(0.38f, 0.61f, 0.84f);
     static final Vec3 SKY_HORIZON = new Vec3(0.69f, 0.79f, 0.83f);
 
     private static final int SHADOW_TEXTURE_UNIT_BASE = 1;
-    private static final int BRDF_TEXTURE_UNIT = 6;
-    private static final int IRRADIANCE_TEXTURE_UNIT = 7;
+    private static final int IRRADIANCE_TEXTURE_UNIT = 6;
 
     record FrameLight(Light light, Vec3 position, Vec3 direction,
                       int shadowMapIndex, Mat4 shadowMatrix, ShadowMap shadowMap) {
@@ -40,7 +39,6 @@ final class SceneLighting {
     private int skyProgram = -1;
     private int shadowProgram = -1;
     private int skyMesh = -1;
-    private int brdfLutHandle = -1;
     private int irradianceMapHandle = -1;
 
     SceneLighting(RenderBackend backend) {
@@ -132,14 +130,8 @@ final class SceneLighting {
     }
 
     void uploadUniforms(int program, Fog fog, List<FrameLight> lights) {
-        backend.setVec3(program, "uSkyZenith",
-                SKY_ZENITH.x(), SKY_ZENITH.y(), SKY_ZENITH.z());
-        backend.setVec3(program, "uSkyHorizon",
-                SKY_HORIZON.x(), SKY_HORIZON.y(), SKY_HORIZON.z());
         uploadLights(program, lights);
         uploadFog(program, fog);
-        backend.bindTexture(brdfLutHandle, BRDF_TEXTURE_UNIT);
-        backend.setInt(program, "uBrdfLut", BRDF_TEXTURE_UNIT);
         backend.bindTexture(irradianceMapHandle, IRRADIANCE_TEXTURE_UNIT);
         backend.setInt(program, "uIrradianceMap", IRRADIANCE_TEXTURE_UNIT);
     }
@@ -247,11 +239,6 @@ final class SceneLighting {
             skyMesh = backend.createMesh(new RenderBackend.MeshData(
                     new float[]{-1, -1, 0, 3, -1, 0, -1, 3, 0}, null, null, null));
         }
-        if (brdfLutHandle < 0) {
-            brdfLutHandle = backend.uploadTexture(
-                    new RenderBackend.TextureSpec(BrdfLut.SIZE, BrdfLut.SIZE, false, false),
-                    BrdfLut.generate());
-        }
         if (irradianceMapHandle < 0) {
             irradianceMapHandle = backend.uploadTexture(
                     new RenderBackend.TextureSpec(IrradianceMap.WIDTH, IrradianceMap.HEIGHT, false, false),
@@ -289,10 +276,6 @@ final class SceneLighting {
         if (skyMesh >= 0) {
             backend.deleteMesh(skyMesh);
             skyMesh = -1;
-        }
-        if (brdfLutHandle >= 0) {
-            backend.deleteTexture(brdfLutHandle);
-            brdfLutHandle = -1;
         }
         if (irradianceMapHandle >= 0) {
             backend.deleteTexture(irradianceMapHandle);

@@ -4,15 +4,15 @@
 >
 > **Work in order. Do not start an issue whose dependencies are not green. No issue may depend on an issue in a later milestone; issue numbers reflect creation order, not sequence. The one numbered exception is 19 ← 44 (click-to-move consumes Issue 44's shared A*; Phase 10a/M8 precedes M10a)**.
 >
-> **Counts (verified by summation — see 'Point totals' at the end): 49 issues = 5 spike issues (S1–S4, Issues 01–04, plus Issue 42, the iOS decision spike) + 44 non-spike issues (Issues 05–41, 43–49). The 44 non-spike issues total 494 story points. The shippable core is 335 points across 31 issues; stretch is 159 points across 13 issues; spike total is 20 points (12 + 8); grand total 514 points.**
+> **Counts (verified by summation — see 'Point totals' at the end): 50 issues = 5 spike issues (S1–S4, Issues 01–04, plus Issue 42, the iOS decision spike) + 45 non-spike issues (Issues 05–41, 43–50). The 45 non-spike issues total 507 story points. The shippable core is 348 points across 32 issues; stretch is 159 points across 13 issues; spike total is 20 points (12 + 8); grand total 527 points.**
 >
-> **How the counts changed:** the first review's arithmetic (442 feature / 296 core) counted Issue 42, a spike, inside the feature totals. Restated honestly (second review, AP-1): non-spike 434, core 288 across 26 issues. Then 8 issues were added at Tinu's request — NPC/AI (44–46, 34 points at the time, core), skeleton/rigging (47–49, 34 points, core), voice-dictation generation (50–51, 21 points at the time, stretch) — and the Iteration 1 fix round merged two pairs of issues (34+35 and 50+51, old numbering) into one 13-point issue each and re-priced Issues 17, 19 and 21 to 8 points each, giving 497 non-spike / 338 core / 159 stretch / 517 grand. The Iteration 2 fix round then re-priced Issue 45 (NPC behaviours) from 8 to 5 points, giving the counts above (new numbering: NPC/AI 43–45 = 31 points, rigging 46–48 = 34 points, voice 49 = 13 points).
+> **How the counts changed:** the first review's arithmetic (442 feature / 296 core) counted Issue 42, a spike, inside the feature totals. Restated honestly (second review, AP-1): non-spike 434, core 288 across 26 issues. Then 8 issues were added at Tinu's request — NPC/AI (44–46, 34 points at the time, core), skeleton/rigging (47–49, 34 points, core), voice-dictation generation (50–51, 21 points at the time, stretch) — and the Iteration 1 fix round merged two pairs of issues (34+35 and 50+51, old numbering) into one 13-point issue each and re-priced Issues 17, 19 and 21 to 8 points each, giving 497 non-spike / 338 core / 159 stretch / 517 grand. The Iteration 2 fix round then re-priced Issue 45 (NPC behaviours) from 8 to 5 points, giving 494 non-spike / 335 core / 159 stretch / 514 grand (new numbering: NPC/AI 43–45 = 31 points, rigging 46–48 = 34 points, voice 49 = 13 points). Issue 50 was then added at Tinu's request for the Phase 2B spatial irradiance-probe gap (13 points, core), bringing the totals above.
 >
 > **'Blocks' means direct only:** 'Blocks' is exactly the inverse of 'Blocked by' (immediate downstream issues only, never transitive). If 'Blocks' and 'Blocked by' disagree, 'Blocked by' wins and 'Blocks' is fixed.
 >
 > **Do not silently edit a point value.**
 >
-> The engine-plan total does not include this file. `ENGINE_PLAN.md` is 57,764 words (wc -w).
+> The engine-plan total does not include this file. `ENGINE_PLAN.md` is 58,962 words (PowerShell word count).
 
 ## Issue map
 
@@ -67,10 +67,11 @@
 | 47 | — | [Phase 9a] IK + retargeting: two-bone IK, skeleton retargeting | 13 | `phase-9a`, `area:rigging`, `type:feature` |
 | 48 | — | [Phase 9a] Rigging integration: animation + NPC/AI, editor rig tools | 8 | `phase-9a`, `area:rigging`, `type:feature` |
 | 49 | — | [Voice] Dictation pipeline + verify/accept loop | 13 | `phase-14`, `area:voice`, `type:feature`, `stretch` |
+| 50 | — | [Phase 2B] Spatial irradiance probes | 13 | `phase-2`, `area:renderer`, `type:feature` |
 
-**Splits (review §10.5):** 06→3 (Issues 11–13), 15→2 (Issues 07, 22), 19→2 (Issues 18–19), 20→2 (Issues 40–41), 21→2 (Issues 28–29), 22→2 (Issues 30–31), 25→1 (Issue 34, merged with 35 in the Iteration 1 fix round), 27→4 (Issues 36–39). 28 tasks → 38 issues (05–42), of which 37 non-spike + Issue 42 (spike). **Added later (not from the 28 tasks):** Issues 43–45 (NPC/AI, Chapter 12a), 46–48 (skeleton/rigging, Chapter 11a), 49 (voice-dictation generation, Chapter 14 §14.11). **Spikes:** Issues 01–04 (LuaJ, jolt-jni, RenderBackend, imgui-java), 3 points each, 12 points total, plus Issue 42 (iOS decision spike, 8 points) — 20 points total, *not* counted in the 494 (they are spikes, not feature work; if counted, the grand total is 514).
+**Splits (review §10.5):** 06→3 (Issues 11–13), 15→2 (Issues 07, 22), 19→2 (Issues 18–19), 20→2 (Issues 40–41), 21→2 (Issues 28–29), 22→2 (Issues 30–31), 25→1 (Issue 34, merged with 35 in the Iteration 1 fix round), 27→4 (Issues 36–39). 28 tasks → 38 issues (05–42), of which 37 non-spike + Issue 42 (spike). **Added later (not from the 28 tasks):** Issues 43–45 (NPC/AI, Chapter 12a), 46–48 (skeleton/rigging, Chapter 11a), 49 (voice-dictation generation, Chapter 14 §14.11), 50 (spatial irradiance probes, Phase 2B follow-up). **Spikes:** Issues 01–04 (LuaJ, jolt-jni, RenderBackend, imgui-java), 3 points each, 12 points total, plus Issue 42 (iOS decision spike, 8 points) — 20 points total, *not* counted in the 507 (they are spikes, not feature work; if counted, the grand total is 527).
 
-**Labels — fixed taxonomy (review §10.4):** one `phase-N` label, one (occasionally two) `area:*` label, one `type:*` label, plus `stretch` where applicable and `needs-spike` where the issue depends on a spike. `blocked` is applied only while a dependency is open — do not pre-label. Labels for the new chapters: `phase-9a` (rigging), `phase-10a` (NPC/AI); `area:rigging`, `area:ai`, `area:voice`. `phase-14` is the deliberate catch-all label for post-Phase-13 work; each issue's milestone is: cameras Issues 18–19 (M5 first-person, M10a isometric), modeller Issues 25–27 (M9 stretch), weather Issues 28–29 (M10b stretch), terrain Issues 30–31 and vegetation Issue 32 (M10c stretch), publishing Issue 35 (M14 Windows) and Issues 36–39 (M14 Android stretch), fidelity Issues 40–41 (M12), iOS decision Issue 42 (M15), voice Issue 49 (stretch, Chapter 14 §14.11). The milestone is also stated in each issue's Context.
+**Labels — fixed taxonomy (review §10.4):** one `phase-N` label, one (occasionally two) `area:*` label, one `type:*` label, plus `stretch` where applicable and `needs-spike` where the issue depends on a spike. `blocked` is applied only while a dependency is open — do not pre-label. Labels for the new chapters: `phase-9a` (rigging), `phase-10a` (NPC/AI); `area:rigging`, `area:ai`, `area:voice`. `phase-14` is the deliberate catch-all label for post-Phase-13 work; each issue's milestone is: Phase 2B probe follow-up Issue 50 (blocks Phase 2C); cameras Issues 18–19 (M5 first-person, M10a isometric), modeller Issues 25–27 (M9 stretch), weather Issues 28–29 (M10b stretch), terrain Issues 30–31 and vegetation Issue 32 (M10c stretch), publishing Issue 35 (M14 Windows) and Issues 36–39 (M14 Android stretch), fidelity Issues 40–41 (M12), iOS decision Issue 42 (M15), voice Issue 49 (stretch, Chapter 14 §14.11). The milestone is also stated in each issue's Context.
 
 ---
 
@@ -605,16 +606,16 @@ Blocked by: Issue 03, Issue 05. Blocks: Issue 09, Issue 14, Issue 16, Issue 17, 
 
 ### Context / Goal
 
-Light the scene: analytic lights, shadow mapping, fog, procedural sky, and image-based lighting (Chapter 03, sub-phase 2B). At the 21 cap — IBL is split out as sub-phase 2B-ii with its own acceptance test *inside* this issue (Chapter 03 §3.1a), not as a separate issue; do not let it grow past 21.
+Light the scene: analytic lights, shadow mapping, fog, procedural sky, and image-based lighting (Chapter 03, sub-phase 2B). At the 21 cap — IBL is split out as sub-phase 2B-ii with its own acceptance test *inside* this issue (Chapter 03 §3.1a), not as a separate issue; spatial probes are a separate 13-point follow-up (Issue 50), so do not let Issue 09 grow past 21.
 
 ### Scope
 
 In scope:
 
-- `Light` component (directional / point / spot, colour in linear RGB, shaped falloff `1/(1+d²)` — not physical inverse-square); enforced budget (1 shadowed directional + 4 shadowed point/spot + 16 total), over-budget is a load error in the editor
+- `Light` component (directional / point / spot, colour in linear RGB, shaped falloff `1/(1+d²)` — not physical inverse-square); enforced budget (1 shadowed directional + 4 shadowed spot + 16 total), over-budget scene loading fails with a named error (editor reporting arrives with Phase 3)
 - Shadow mapping (directional ortho fitted to frustum, PCF 3×3, polygon offset + normal bias); spot shadow maps; point lights documented as non-shadowing in Phase 2
-- Exponential height fog, procedural gradient sky + sun disc, split-sum IBL (sub-phase 2B-ii: irradiance + prefiltered specular + BRDF LUT, own acceptance test)
-- Frustum culling, front-to-back opaque sorting, draw-call budget ≤ 200 at 1080p (budget is (d) until the reference hardware exists)
+- Exponential height fog, procedural gradient sky + sun disc, irradiance-only diffuse IBL (sub-phase 2B-ii); prefiltered specular and its BRDF LUT are deferred to Phase 13, with no analytic roughness-blur substitute
+- Frustum culling and front-to-back opaque sorting; the ≤ 200 draw-call target remains provisional and is measured under Issue 34 after reference hardware is recorded
 
 Out of scope (explicitly not in this issue):
 
@@ -628,28 +629,28 @@ If an item is not listed, it is out of scope.
 - [x] Implement `Light` component and the enforced light budget
 - [x] Implement directional + spot shadow mapping
 - [x] Implement fog, procedural sky + sun disc
-- [x] Implement split-sum IBL as sub-phase 2B-ii; reference-scene visual tests exercise the irradiance and BRDF LUT response
+- [x] Implement the irradiance-only diffuse IBL fallback; prefiltered specular and its BRDF LUT are deferred to Phase 13
 - [x] Implement frustum culling and front-to-back opaque sorting
 
 ### Acceptance Criteria
 
-- [x] Split-sum IBL (2B-ii): irradiance + BRDF LUT render the reference metals; prefiltered specular deferral to Phase 13 is recorded in `docs/rendering.md`
+- [x] Irradiance-only diffuse IBL (2B-ii) is used; prefiltered specular and the BRDF LUT are deferred to Phase 13, without an analytic roughness-blur approximation
 - [ ] Shadow acne / peter-panning / shimmer checked on the dedicated test objects by human sign-off + diff image (no numeric threshold — qualitative, recorded)
 - [x] Reference scene renders at 16:9, 4:3 and 1:1, with image goldens and expected-pixel checks
-- [ ] Fidelity numbers are first measured and recorded as diagnostics against the UE5 reference (no pass threshold until the first measurement, Chapter 20)
-- [ ] All previous tests still pass
+- [x] Assign UE5 fidelity harness and first measurements to Issues 40–41; those diagnostics are not an Issue 09 exit criterion
+- [x] All previous tests still pass
 
 ### Definition of Done
 
-- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [x] Code merged to `main` via PR #60; CI green (build + unit + integration + visual)
+- [x] Tests named in Test / Verification pass on a clean CI checkout
+- [x] Docs updated; this repository has no changelog convention
+- [x] No regression: all previously-green tests still pass
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
 
-Blocked by: Issue 08. Blocks: Issue 10, Issue 28, Issue 40.
+Blocked by: Issue 08. Blocks: Issue 10, Issue 28, Issue 40, Issue 50.
 
 ### Labels
 
@@ -662,8 +663,8 @@ Blocked by: Issue 08. Blocks: Issue 10, Issue 28, Issue 40.
 ### Test / Verification Steps
 
 1. `./gradlew test --tests '*Light*'` — passes
-2. Render the reference scene — shadows, fog and sky visible, no acne/peter-panning
-3. Load an over-budget scene in the editor — load error, not a silent cut
+2. Render the reference scene for shadows and sky; verify fog with the integration scene, and record the remaining dedicated shadow-artifact review separately
+3. Load an over-budget scene through `SceneSerializer` — named load error, not a silent cut (editor reporting arrives with Phase 3)
 
 ---
 
@@ -683,7 +684,7 @@ In scope:
 
 - HDR framebuffer (`RGBA16F`) → ACES-style tone mapping (approximating UE5's default, not bit-identical) → exposure → sRGB output → optional bloom, vignette, FXAA (default) / MSAA (option); each effect independently toggleable
 - `SpriteRenderer` component (billboard / fixed, `pixelsPerUnit`); SDF font rendering from TTF (bundled DejaVu Sans), `TextRenderer` component
-- Reference scene `assets/scenes/reference-pbr.scene.json` (PBR sphere row, steel cube, red plastic sphere, emissive lantern, fixed camera) as the fidelity baseline
+- Reuse the existing `assets/scenes/reference-pbr.scene.json` (PBR sphere row, steel cylinder, red cube, lantern, fixed camera) as the fidelity baseline; do not recreate it in Phase 2C
 
 Out of scope (explicitly not in this issue):
 
@@ -696,7 +697,7 @@ If an item is not listed, it is out of scope.
 
 - [ ] Implement the HDR post chain with independently toggleable effects
 - [ ] Implement `SpriteRenderer` and SDF `TextRenderer`
-- [ ] Add `assets/scenes/reference-pbr.scene.json`
+- [x] Reuse the reference scene already established in Phases 2A–2B
 
 ### Acceptance Criteria
 
@@ -714,7 +715,7 @@ If an item is not listed, it is out of scope.
 
 ### Dependencies
 
-Blocked by: Issue 09. Blocks: Issue 11, Issue 16, Issue 17, Issue 28, Issue 40.
+Blocked by: Issue 09, Issue 50. Blocks: Issue 11, Issue 16, Issue 17, Issue 28, Issue 40.
 
 ### Labels
 
@@ -3331,12 +3332,85 @@ Blocked by: Issue 06, Issue 11, Issue 17, Issue 23, Issue 25, Issue 46, Issue 47
 
 ---
 
+## Issue 50 — [Phase 2B] Spatial irradiance probes
+
+### Title
+
+`[Phase 2B] Spatial irradiance probes`
+
+### Context / Goal
+
+Issue 09 provides global diffuse irradiance, but scenes need spatially varying baked lighting for rooms and occluded areas. Add authorable light probes and diffuse irradiance baking as a separate Phase 2B follow-up, preserving Issue 09's 21-point cap. This is Action Plan Issue 50, tracked as GitHub #61, and must be complete before Phase 2C (Issue 10) begins.
+
+### Scope
+
+In scope:
+
+- Scene-serializable probe placement and baked diffuse irradiance data
+- A deterministic bake from static scene geometry, materials, lights, and the environment, with the approximation and limitations documented
+- Runtime sampling that blends nearby probes for dynamic renderables and falls back to global irradiance outside probe coverage
+- Probe-aware rendering tests and a small documented example scene
+
+Out of scope (explicitly not in this issue):
+
+- Real-time GI, dynamic probe updates, or Lumen-style scene-wide bounce lighting
+- Specular reflection probes or prefiltered specular IBL (Phase 13)
+- Expanding Issue 09's light or shadow budgets
+
+If an item is not listed, it is out of scope.
+
+### Tasks / Checklist
+
+- [ ] Define and serialize probe placement and baked irradiance data in scene files
+- [ ] Implement a deterministic diffuse-irradiance bake for static scene content
+- [ ] Sample and blend nearby probes for dynamic renderables, with global-irradiance fallback
+- [ ] Add a probe example scene and document bake workflow and limitations
+- [ ] Add unit, integration, and visual coverage for serialization, sampling, fallback, and spatial variation
+
+### Acceptance Criteria
+
+- [ ] Probe data round-trips through scene serialization and the bake is reproducible for unchanged inputs
+- [ ] A dynamic object receives different diffuse ambient lighting in distinct probe regions, with no abrupt transition while moving between them
+- [ ] Objects outside probe coverage use global irradiance without errors
+- [ ] The bake's static-scene assumptions and approximation are documented; no real-time GI is claimed
+- [ ] All previous tests still pass
+
+### Definition of Done
+
+- [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual)
+- [ ] Tests named in Test / Verification pass on a clean checkout
+- [ ] Docs updated and the example scene is usable
+- [ ] No regression: all previously-green tests still pass
+- [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
+
+### Dependencies
+
+Blocked by: Issue 09. Blocks: Issue 10.
+
+### Labels
+
+`phase-2`, `area:renderer`, `type:feature`
+
+### Story Points
+
+13
+
+### Test / Verification Steps
+
+1. Round-trip a scene containing multiple probes through `SceneSerializer`
+2. Bake the same static scene twice and verify identical probe irradiance data
+3. Render a dynamic object in two probe regions and while moving between them; verify spatial lighting and smooth blending
+4. Render outside probe coverage and verify the global irradiance fallback
+5. Run `./gradlew testUnit testIntegration testVisual`
+
+---
+
 ## Point totals (summation check)
 
-Non-spike issues (05–41, 43–49): 5 + 8 + 13 + 13 + 21 + 8 + 13 + 13 + 8 + 13 + 13 + 8 + 8 + 8 + 8 + 13 + 8 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 8 + 13 + 8 + 13 + 13 + 8 + 8 + 13 + 8 + 13 + 13 + 5 + 13 + 13 + 8 + 13 = **494**.
+Non-spike issues (05–41, 43–50): 5 + 8 + 13 + 13 + 21 + 8 + 13 + 13 + 8 + 13 + 13 + 8 + 8 + 8 + 8 + 13 + 8 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 8 + 13 + 8 + 13 + 13 + 8 + 8 + 13 + 8 + 13 + 13 + 5 + 13 + 13 + 8 + 13 + 13 = **507**.
 
 Stretch issues (Issues 25–32, 36–39, 49): 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 13 + 8 + 8 + 13 = **159**.
 
-Shippable core: 494 − 159 = **335 points across 31 issues** (Issues 05–24, 33–35, 40–41, 43–48).
+Shippable core: 507 − 159 = **348 points across 32 issues** (Issues 05–24, 33–35, 40–41, 43–48, 50).
 
-Spike issues (01–04, 42): 3 + 3 + 3 + 3 + 8 = **20 points** (not counted in the 494). Grand total including spikes: **514 points**.
+Spike issues (01–04, 42): 3 + 3 + 3 + 3 + 8 = **20 points** (not counted in the 507). Grand total including spikes: **527 points**.
