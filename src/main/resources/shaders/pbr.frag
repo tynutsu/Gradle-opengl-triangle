@@ -79,6 +79,15 @@ vec3 fresnelSchlickRoughness(float cosTheta, vec3 f0, float roughness) {
             * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
 }
 
+float shadowDepth(int mapIndex, vec2 uv) {
+    if (mapIndex == 0) return texture(uShadowMaps[0], uv).r;
+    if (mapIndex == 1) return texture(uShadowMaps[1], uv).r;
+    if (mapIndex == 2) return texture(uShadowMaps[2], uv).r;
+    if (mapIndex == 3) return texture(uShadowMaps[3], uv).r;
+    if (mapIndex == 4) return texture(uShadowMaps[4], uv).r;
+    return 1.0;
+}
+
 float shadowVisibility(LightData light, vec3 normal, vec3 lightDir) {
     int mapIndex = light.shadowMapIndex;
     if (mapIndex < 0) {
@@ -97,8 +106,8 @@ float shadowVisibility(LightData light, vec3 normal, vec3 lightDir) {
     float visibility = 0.0;
     for (int x = -1; x <= 1; x++) {
         for (int y = -1; y <= 1; y++) {
-            float storedDepth = texture(uShadowMaps[mapIndex],
-                    coordinate.xy + vec2(float(x), float(y)) * texel).r;
+            float storedDepth = shadowDepth(mapIndex,
+                    coordinate.xy + vec2(float(x), float(y)) * texel);
             visibility += compareDepth <= storedDepth ? 1.0 : 0.0;
         }
     }
