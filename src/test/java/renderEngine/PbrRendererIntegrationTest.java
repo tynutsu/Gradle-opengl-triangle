@@ -15,6 +15,8 @@ import scene.Light;
 import scene.MeshRenderer;
 import scene.Scene;
 import scene.SceneSerializer;
+import scene.SpriteRenderer;
+import scene.TextRenderer;
 import scene.Transform;
 import scene.TransformSystem;
 import scene.Vec3;
@@ -371,6 +373,133 @@ class PbrRendererIntegrationTest {
                 .startsWith("#version 300 es\n"));
         assertTrue(GlslDialect.GLES_300_ES.prepare(RenderBackend.ShaderStage.FRAGMENT, fragmentBody)
                 .contains("precision mediump float;"));
+    }
+
+    @Test
+    void sceneSpriteRendersAsAnUnlitTexturedQuad() throws Exception {
+        Path assetsRoot = temp.resolve("sprite-assets");
+        Files.createDirectories(assetsRoot.resolve("textures"));
+        BufferedImage image = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 32; x++) {
+                image.setRGB(x, y, 0xFF00FF00);
+            }
+        }
+        ImageIO.write(image, "png", assetsRoot.resolve("textures/sprite.png").toFile());
+
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
+        PbrRenderer renderer = null;
+        try {
+            Scene scene = new Scene("Sprite");
+            Entity cameraEntity = scene.createEntity("Camera");
+            scene.addComponent(cameraEntity, new Transform(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.ONE));
+            scene.addComponent(cameraEntity, new Camera());
+            Entity sprite = scene.createEntity("Sprite");
+            scene.addComponent(sprite, new Transform(Vec3.ZERO, Vec3.ZERO, Vec3.ONE));
+            scene.addComponent(sprite, new SpriteRenderer("textures/sprite.png", 16, false, true, 0));
+            new TransformSystem().update(scene, 0);
+
+            renderer = new PbrRenderer(backend, assetsRoot);
+            renderer.preload(scene);
+            renderer.render(scene, context);
+            glFinish();
+
+            int[] centre = pixel(readPixels(WIDTH, HEIGHT), WIDTH, WIDTH / 2, HEIGHT / 2);
+            assertTrue(centre[1] > centre[0] + 80 && centre[1] > centre[2] + 80,
+                    "the sprite should render green at the centre, got " + rgb(centre));
+            assertTrue(glGetError() == GL_NO_ERROR, "GL error after rendering a scene sprite");
+        } finally {
+            if (renderer != null) {
+                renderer.clear();
+            }
+            context.close();
+        }
+    }
+
+    @Test
+    void romanianSdfTextRendersInTheScene() throws Exception {
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
+        PbrRenderer renderer = null;
+        try {
+            Scene scene = new Scene("Romanian SDF Text");
+            Entity cameraEntity = scene.createEntity("Camera");
+            scene.addComponent(cameraEntity, new Transform(new Vec3(0, 0, 3), Vec3.ZERO, Vec3.ONE));
+            scene.addComponent(cameraEntity, new Camera());
+            Entity textEntity = scene.createEntity("Text");
+            scene.addComponent(textEntity, new Transform(new Vec3(-1.6f, -0.1f, 0), Vec3.ZERO, Vec3.ONE));
+            scene.addComponent(textEntity, new TextRenderer(
+                    "Școala înțeleaptă", 0.4f, new Vec3(0, 1, 0), false, true, 0));
+            new TransformSystem().update(scene, 0);
+
+            renderer = new PbrRenderer(backend, Path.of("assets"));
+            renderer.preload(scene);
+            renderer.render(scene, context);
+            glFinish();
+
+            ByteBuffer pixels = readPixels(WIDTH, HEIGHT);
+            int greenPixels = 0;
+            for (int pixel = 0; pixel < WIDTH * HEIGHT; pixel++) {
+                int offset = pixel * 4;
+                int red = pixels.get(offset) & 0xFF;
+                int green = pixels.get(offset + 1) & 0xFF;
+                int blue = pixels.get(offset + 2) & 0xFF;
+                if (green > red + 30 && green > blue + 30) {
+                    greenPixels++;
+                }
+            }
+            assertTrue(greenPixels > 100, "Romanian SDF text should produce visible green glyph pixels");
+            assertTrue(glGetError() == GL_NO_ERROR, "GL error after rendering Romanian SDF text");
+        } finally {
+            if (renderer != null) {
+                renderer.clear();
+            }
+            context.close();
+        }
+    }
+
+    @Test
+    void postEffectsCanBeEnabledIndependently() throws Exception {
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
+        PbrRenderer renderer = null;
+        try {
+            Scene scene = sceneWithCameraAndEntity(
+                    "primitive:quad", "materials/warm-emissive.material.json");
+            new TransformSystem().update(scene, 0);
+            renderer = new PbrRenderer(backend, Path.of("assets"));
+
+            ByteBuffer baseline = renderWithSettings(renderer, scene, context,
+                    new PostProcessingSettings(1, false, false, false, 0));
+            ByteBuffer bloom = renderWithSettings(renderer, scene, context,
+                    new PostProcessingSettings(1, true, false, false, 0));
+            assertTrue(differingPixelCount(baseline, bloom, WIDTH, HEIGHT) > 0,
+                    "enabling bloom should alter the presented image");
+
+            ByteBuffer vignette = renderWithSettings(renderer, scene, context,
+                    new PostProcessingSettings(1, false, true, false, 0));
+            assertTrue(differingPixelCount(baseline, vignette, WIDTH, HEIGHT) > 0,
+                    "enabling vignette should alter the presented image");
+
+            ByteBuffer fxaa = renderWithSettings(renderer, scene, context,
+                    new PostProcessingSettings(1, false, false, true, 0));
+            assertTrue(differingPixelCount(baseline, fxaa, WIDTH, HEIGHT) > 0,
+                    "enabling FXAA should alter the presented image");
+        } finally {
+            if (renderer != null) {
+                renderer.clear();
+            }
+            context.close();
+        }
+    }
+
+    private static ByteBuffer renderWithSettings(PbrRenderer renderer, Scene scene, Context context,
+                                                 PostProcessingSettings settings) {
+        renderer.setPostProcessingSettings(settings);
+        renderer.render(scene, context);
+        glFinish();
+        return readPixels(WIDTH, HEIGHT);
     }
 
     /** A scene with a camera at (0, 0, 3) and one entity at the origin, using the given mesh and material. */

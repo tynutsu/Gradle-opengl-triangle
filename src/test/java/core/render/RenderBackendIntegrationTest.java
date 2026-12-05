@@ -3,13 +3,18 @@ package core.render;
 import core.render.RenderBackend.BackendKind;
 import core.render.RenderBackend.Context;
 import core.render.RenderBackend.MeshData;
+import core.render.RenderBackend.RenderTarget;
 import core.render.RenderBackend.ShaderStage;
+import loader.GpuResourceTracker;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,10 +22,13 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.lwjgl.opengl.GL11.GL_FLOAT;
 import static org.lwjgl.opengl.GL11.GL_NO_ERROR;
+import static org.lwjgl.opengl.GL11.GL_RGBA;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D;
 import static org.lwjgl.opengl.GL11.glGetError;
 import static org.lwjgl.opengl.GL11.glGetInteger;
+import static org.lwjgl.opengl.GL11.glReadPixels;
 import static org.lwjgl.opengl.GL13.GL_ACTIVE_TEXTURE;
 import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
 
@@ -181,6 +189,42 @@ class RenderBackendIntegrationTest {
             }
             context.close();
         }
+    }
+
+    @Test
+    void multisampledHdrTargetResolvesLinearColourAndCleansUp() {
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend);
+        RenderTarget resolved = null;
+        RenderTarget multisampled = null;
+        int resourcesBefore = GpuResourceTracker.leakedCount();
+        try {
+            resolved = backend.createRenderTarget(32, 32, 0, true);
+            multisampled = backend.createRenderTarget(32, 32, 4, true);
+            backend.bindRenderTarget(multisampled);
+            backend.clear(2.0f, 1.0f, 0.5f, 1.0f);
+            backend.resolveRenderTarget(multisampled, resolved);
+            backend.bindRenderTarget(resolved);
+
+            FloatBuffer pixel = ByteBuffer.allocateDirect(4 * Float.BYTES)
+                    .order(ByteOrder.nativeOrder()).asFloatBuffer();
+            glReadPixels(16, 16, 1, 1, GL_RGBA, GL_FLOAT, pixel);
+            assertEquals(2.0f, pixel.get(0), 0.02f);
+            assertEquals(1.0f, pixel.get(1), 0.02f);
+            assertEquals(0.5f, pixel.get(2), 0.02f);
+            assertTrue(glGetError() == GL_NO_ERROR, "GL error after HDR target resolve");
+        } finally {
+            backend.bindDefaultFramebuffer(64, 64);
+            if (multisampled != null) {
+                backend.deleteRenderTarget(multisampled);
+            }
+            if (resolved != null) {
+                backend.deleteRenderTarget(resolved);
+            }
+            context.close();
+        }
+        assertEquals(resourcesBefore, GpuResourceTracker.leakedCount(),
+                "Render targets must unregister every GPU resource when deleted");
     }
 
     private static Context createContextOrSkip(DesktopGlBackend backend) {

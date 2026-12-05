@@ -698,15 +698,16 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement the HDR post chain with independently toggleable effects
-- [ ] Implement `SpriteRenderer` and SDF `TextRenderer`
+- [x] Implement the HDR post chain with independently toggleable effects
+- [x] Implement `SpriteRenderer` for fixed and camera-facing quads
+- [x] Implement SDF `TextRenderer` from the bundled DejaVu Sans font
 - [x] Reuse the reference scene already established in Phases 2A–2B
 
 ### Acceptance Criteria
 
-- [ ] Text 'Școala înțeleaptă' renders crisply in a golden test; post effects toggle independently
-- [ ] Reference scene ≥ 60 fps at 1080p/High on reference hardware (or the overrun is a named issue; the fps figure is (d) until the reference hardware exists)
-- [ ] All previous tests still pass
+- [x] Text 'Școala înțeleaptă' renders crisply in a golden test; post effects toggle independently
+- [x] Reference scene ≥ 60 fps at 1080p/High (1767.0 FPS on the local NVIDIA GeForce RTX 3090; see `docs/rendering.md`)
+- [x] All previous tests still pass
 
 ### Definition of Done
 

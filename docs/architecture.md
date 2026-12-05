@@ -16,8 +16,8 @@ caught in review, not a style preference.
 | `core` | Config, JSON loading, logging setup (via SLF4J) — the foundations every phase uses | Nothing engine-specific; only JDK + Jackson + SLF4J |
 | `core.render` | `RenderBackend` interface (context, shader compilation, texture upload, draw submission), `GlslDialect` (`#version 330 core` vs `#version 300 es` + precision lines), `DesktopGlBackend` (GLFW + OpenGL 3.3 core), `GlesBackend` (dialect-correct, GL calls unimplemented until Issue 36) | `core` (logging only) + JDK + LWJGL |
 | `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `scene`, `renderEngine`, `loader` |
-| `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`, `Camera`, `Light`), scene-level `Fog`, `CameraSystem`, `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
-| `renderEngine` | `PbrRenderer` (camera, primitives, PBR materials, sRGB textures, lights, shadows, fog, sky, IBL, culling, transparency, profiler), `SceneLighting`, `ShadowCamera`, `Frustum`, `IrradianceMap`, `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`; legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not) |
+| `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `SpriteRenderer`, `TextRenderer`, `Parent`, `Camera`, `Light`), scene-level `Fog`, `CameraSystem`, `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
+| `renderEngine` | `PbrRenderer` (PBR, HDR post-processing, sprites, SDF text, lighting, shadows, fog, sky, IBL, culling, profiler), `SceneLighting`, `SceneSpriteRenderer`, `SceneTextRenderer`, `SdfFontAtlas`, `PostProcessor`, `ShadowCamera`, `Frustum`, `IrradianceMap`, `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`; legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not) |
 | `loader` | `Loader` (VAOs/VBOs), `GpuResourceTracker` | `core` |
 | `assets` | `AssetDatabase`, `AssetWatcher`, `HotReloadService`, importers (`TextureImporter`, `AudioImporter`), `AssetRecord`, `AssetId`, `AssetType` | `core` (logging only) + JDK + Jackson |
 | `constants` | `AttributeList` (vertex attribute indices) | `core` |
@@ -35,7 +35,7 @@ Packages not yet created — one per system, created in its phase:
 `audio`, `input`, `editor`, `physics`, `animation`,
 `scripting`, `ui`, `persistence`, `platform`.
 
-## What exists today (Phase 2B)
+## What exists today (Phase 2C)
 
 A PBR renderer, not just a triangle. `Main` loads the config,
 loads the asset database (`assets/.assetdb.json`, rebuilt by
@@ -43,20 +43,25 @@ scanning when it is missing), starts hot reload when
 `engine.hotReload` is on, creates a GLFW window through the
 `DesktopGlBackend` (OpenGL 3.3 core), loads a scene file
 (default `assets/scenes/triangle.scene.json`, or a scene path
-given as the first argument), pre-loads every mesh, material
-and texture the scene uses, and loops scheduler → render → swap
-buffers until the window is asked to close, then deletes the
-program, the meshes and the textures, closes the window, and
-logs the run with the profiler averages. The renderer draws the
-scene through its main camera with PBR materials (metallic-
-roughness, Cook-Torrance GGX), sRGB-correct textures, scene-driven
-directional/point/spot lights, directional and spot shadows,
-exponential height fog, a procedural sky, global and spatial
-diffuse irradiance, BRDF lookup lighting, frustum culling, and
-sorted opaque/transparent passes. Prefiltered specular environment
-maps remain deferred to Phase 13. The full pipeline is documented in `docs/rendering.md`,
-the material format in `docs/materials.md`, and the scene format
-(including `Camera`, `Light`, `IrradianceProbe` and fog) in
+given as the first argument), pre-loads the meshes, materials,
+textures and text glyph meshes the scene uses, and loops
+scheduler → render → swap buffers until the window is asked to
+close. Shutdown releases renderer programs, meshes, textures,
+render targets and font resources before closing the window.
+The renderer draws the scene through its main camera with PBR
+materials (metallic-roughness, Cook-Torrance GGX), sRGB-correct
+textures, scene-driven directional/point/spot lights,
+directional and spot shadows, exponential height fog, a
+procedural sky, global and spatial diffuse irradiance, BRDF
+lookup lighting, frustum culling, sorted opaque/transparent
+passes, fixed or camera-facing sprites, and SDF text. The scene
+renders to an RGBA16F target and is presented through exposure,
+ACES-style tone mapping, optional bloom/vignette, and FXAA or
+MSAA. Prefiltered specular environment maps remain deferred to
+Phase 13. The full pipeline is documented in
+`docs/rendering.md`, the material format in `docs/materials.md`,
+and the scene format (including `Camera`, `Light`,
+`IrradianceProbe`, sprites, text and fog) in
 `docs/scene-format.md`.
 The reference scene is `assets/scenes/reference-pbr.scene.json`.
 The legacy white triangle still exists — `Renderer` with

@@ -166,6 +166,31 @@ public class GlesBackend implements RenderBackend {
     }
 
     @Override
+    public RenderTarget createRenderTarget(int width, int height, int samples, boolean depthBuffer) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void bindRenderTarget(RenderTarget renderTarget) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void bindDefaultFramebuffer(int width, int height) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void resolveRenderTarget(RenderTarget source, RenderTarget destination) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void deleteRenderTarget(RenderTarget renderTarget) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
     public int uploadTexture(TextureSpec spec, ByteBuffer pixels) {
         throw new UnsupportedOperationException(NOT_IMPLEMENTED);
     }

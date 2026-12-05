@@ -249,6 +249,33 @@ public class SceneSerializerTest {
     }
 
     @Test
+    void spriteAndTextRenderersRoundTrip() throws Exception {
+        Scene scene = new Scene("2D Renderers");
+        Entity entity = scene.createEntity("Overlay");
+        scene.addComponent(entity, new Transform());
+        SpriteRenderer sprite = new SpriteRenderer("textures/ui.png", 64.0f, true, false, 2);
+        TextRenderer text = new TextRenderer("Școala înțeleaptă", 0.4f,
+                new Vec3(0.8f, 0.9f, 1.0f), true, true, 3);
+        scene.addComponent(entity, sprite);
+        scene.addComponent(entity, text);
+
+        SceneSerializer serializer = new SceneSerializer();
+        Scene loaded = serializer.fromJson(serializer.toJson(scene));
+        Entity restored = loaded.getEntity(1);
+        assertEquals(sprite, loaded.getComponent(restored, SpriteRenderer.class));
+        assertEquals(text, loaded.getComponent(restored, TextRenderer.class));
+        assertEquals(serializer.toJson(scene), serializer.toJson(loaded));
+    }
+
+    @Test
+    void renderComponentsRejectInvalidScaleAndColour() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new SpriteRenderer("textures/ui.png", 0.0f, false, true, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TextRenderer("Hello", 0.25f, new Vec3(-1, 1, 1), false, true, 0));
+    }
+
+    @Test
     void unbakedProbeCanBeAuthoredButRequiresTransform() throws Exception {
         Scene scene = new SceneSerializer().fromJson("""
                 {"format":"engine-scene","formatVersion":1,"name":"Unbaked","entities":[

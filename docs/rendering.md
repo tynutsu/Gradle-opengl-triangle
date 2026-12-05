@@ -1,9 +1,11 @@
-# Rendering — Phase 2B
+# Rendering — Phase 2C
 
 The renderer (Chapter 03 §3.2–§3.4, §3.7), as implemented in
-Phases 2A–2B (Issues 08–09). `renderEngine.PbrRenderer` draws a scene
+Phases 2A–2C (Issues 08–10). `renderEngine.PbrRenderer` draws a scene
 through its main camera with PBR materials, scene lights, shadows,
-fog and a procedural sky. It is written
+fog, sprites, SDF text and a procedural sky. The scene renders into
+an HDR color target and a final presentation pass applies the selected
+post effects. It is written
 against the `core.render.RenderBackend` interface only — it never
 touches GLFW or GL calls directly — so the same renderer drives
 the desktop backend and, later, the GLES backend (§3.1a, ADR
@@ -19,9 +21,10 @@ the desktop backend and, later, the GLES backend (§3.1a, ADR
    the camera frustum; opaque items are sorted front-to-back.
 2. **Shadows.** Scene lights are validated against the light
    budget and directional/spot shadow maps are rendered.
-3. **Clear and sky.** Colour and depth are cleared, sRGB
-   framebuffer conversion is enabled (`GL_FRAMEBUFFER_SRGB`),
-   then the procedural gradient sky and directional sun are drawn.
+3. **HDR clear and sky.** The renderer binds a linear `RGBA16F`
+   target, clears colour and depth, disables framebuffer sRGB
+   conversion, then draws the procedural gradient sky and directional
+   sun.
 4. **Opaque pass.** Visible opaque entities render with depth
    testing and back-face culling.
 5. **Transparent pass.** Every visible entity whose material is
@@ -30,6 +33,13 @@ the desktop backend and, later, the GLES backend (§3.1a, ADR
    (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`) and depth writes off — so a
    transparent surface never hides what is behind it. Transparent
    items are also frustum-culled.
+6. **Sprites and text.** Visible `SpriteRenderer` quads and
+   `TextRenderer` glyph meshes draw unlit, alpha blended, with depth
+   writes disabled. Each pass sorts by layer and then back-to-front.
+7. **Presentation.** Multisampled color is resolved when MSAA is
+   selected. The fullscreen pass applies optional 3×3 threshold bloom,
+   optional vignette, optional FXAA, exposure and ACES-style tone
+   mapping, then enables `GL_FRAMEBUFFER_SRGB` for display output.
 
 The program is compiled lazily on the first frame, from the
 shader bodies `src/main/resources/shaders/pbr.vert` /
@@ -88,29 +98,79 @@ A changed texture file is re-uploaded by hot reload
 (`PbrRenderer.invalidateTexture`); a changed material file is
 re-read (`MaterialLibrary.reload`).
 
-## Colour spaces (§3.7)
+## Post-processing and colour spaces (§3.7)
 
-The engine works in linear space everywhere. Albedo colours in
+The scene is rendered in linear space to an `RGBA16F` target.
+`PostProcessingSettings.DEFAULT` uses exposure 1, bloom off,
+vignette off, FXAA on and MSAA off. Bloom, vignette and FXAA can be
+toggled independently; FXAA and MSAA are alternatives and cannot be
+enabled together. MSAA uses a multisampled HDR target and resolves to
+a single-sample texture before the presentation pass.
+
+Albedo colours in
 material files are sRGB and are decoded to linear when the
 material is parsed (`renderEngine.Srgb`); albedo textures are
 uploaded as `SRGB8_ALPHA8`, so the sampler decodes them in
 hardware — the shader must **not** decode the sample again.
-The shader outputs linear colour and the framebuffer encodes it
-to sRGB (`GL_FRAMEBUFFER_SRGB`, enabled by the renderer). The
-window must be created sRGB-capable
+The PBR shader outputs linear colour to the HDR target. The
+presentation shader applies exposure, optional effects and
+ACES-style tone mapping, then the window framebuffer encodes its
+linear output to sRGB (`GL_FRAMEBUFFER_SRGB`, enabled for that pass
+only). The window must be created sRGB-capable
 (`GLFW_SRGB_CAPABLE`) for that conversion to happen at all —
 without the hint the enable is a no-op and the picture comes
 out dark.
 
-One exception, verified against Mesa llvmpipe: `glClearColor`
-values are **not** converted by the framebuffer, only fragment
-output is. The clear colour (`PbrRenderer.CLEAR_COLOUR`) is
-therefore specified in sRGB — the colour the screen shows —
-not in linear. The sRGB round-trip test
+The HDR target clear is in linear space and is covered by the
+procedural sky before geometry is drawn. The sRGB round-trip test
 (`PbrRendererIntegrationTest.srgbRoundTripThroughTextureLightingAndFramebuffer`)
 renders a known sRGB grey through the whole pipeline — texture
 decode, BRDF lighting, framebuffer encode — and compares the
 pixel against the same maths computed in Java.
+
+## Sprites and SDF text
+
+`SpriteRenderer` references a texture by its path relative to the
+assets root, specifies `pixelsPerUnit`, and can be fixed in the
+entity's local XY plane or billboard toward the camera. The renderer
+derives quad dimensions from the image size and `pixelsPerUnit`; the
+scene transform supplies placement and scale.
+
+`TextRenderer` places a string on the entity's local XY plane. Its
+`worldHeight` sets the line height in world units, `colour` is linear
+RGB, and `billboard`, `visible` and `layer` have the same purpose as
+on sprites. Text uses the bundled `/fonts/dejavu/DejaVuSans.ttf` to build a
+signed-distance atlas for printable ASCII, Latin-1, Latin Extended-A,
+and Romanian comma-below letters (`Ș`, `ș`, `Ț`, `ț`). Unknown glyphs
+warn once and render as a replacement square. Newlines and tabs are
+supported; complex-script shaping is outside this renderer. The
+bundled font license notice is
+`src/main/resources/fonts/dejavu/DejaVu-Font-License.txt`.
+The other DejaVu TTF faces and variants are bundled in the same folder
+for future use; the current renderer loads only regular DejaVu Sans.
+
+The golden test renders `Școala înțeleaptă` through the desktop
+backend at 512×288 and compares the result with
+`golden-sdf-romanian.png`. Regenerate deliberately with:
+
+```powershell
+.\gradlew.bat testVisual --tests renderEngine.SdfTextVisualTest -DupdateGolden=true
+```
+
+Inspect the generated image before committing it. The optional
+hardware benchmark renders the reference scene at 1920×1080 with
+bloom, vignette and 4× MSAA (FXAA off), warms up first, and checks
+the 60-FPS target. Run it on a machine with a desktop GL context:
+
+```powershell
+$env:RUN_RENDERER_PERFORMANCE_TEST = 'true'
+.\gradlew.bat testIntegration --tests renderEngine.PbrRendererPerformanceTest
+Remove-Item Env:RUN_RENDERER_PERFORMANCE_TEST
+```
+
+The latest local run measured 1767.0 FPS over 6000 frames on an
+NVIDIA GeForce RTX 3090 with driver 581.80. This is a hardware-specific
+baseline, not a portable performance guarantee.
 
 ## Lighting, shadows and environment (Issue 09)
 
@@ -192,7 +252,7 @@ until its backend implementation phase.
 
 `renderEngine.FrameProfiler` records each frame's time and each
 named system's time within it (`shadows`, `sky`, `opaque`,
-`transparent`), keeping
+`transparent`, `sprites`, `text`, `post`), keeping
 the last 60 frames (one second at 60 fps) and reporting the
 rolling average. Deliberately minimal: no CI gating, no GPU
 timers — those arrive with the profiler UI (Issue 17). Main logs
