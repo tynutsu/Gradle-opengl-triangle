@@ -130,18 +130,35 @@ import static org.lwjgl.opengl.GL20.glUseProgram;
 import static org.lwjgl.opengl.GL20.glVertexAttribPointer;
 import static org.lwjgl.opengl.GL14.GL_DEPTH_COMPONENT24;
 import static org.lwjgl.opengl.GL30.GL_DEPTH_ATTACHMENT;
+import static org.lwjgl.opengl.GL30.GL_COLOR_ATTACHMENT0;
+import static org.lwjgl.opengl.GL30.GL_DRAW_FRAMEBUFFER;
+import static org.lwjgl.opengl.GL30.GL_DRAW_FRAMEBUFFER_BINDING;
 import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER;
 import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_COMPLETE;
 import static org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_SRGB;
+import static org.lwjgl.opengl.GL30.GL_MAX_RENDERBUFFER_SIZE;
+import static org.lwjgl.opengl.GL30.GL_MAX_SAMPLES;
+import static org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER;
+import static org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER_BINDING;
+import static org.lwjgl.opengl.GL30.GL_RENDERBUFFER;
+import static org.lwjgl.opengl.GL30.GL_RENDERBUFFER_BINDING;
+import static org.lwjgl.opengl.GL30.GL_RGBA16F;
 import static org.lwjgl.opengl.GL30.glBindFramebuffer;
+import static org.lwjgl.opengl.GL30.glBindRenderbuffer;
 import static org.lwjgl.opengl.GL30.glBindVertexArray;
+import static org.lwjgl.opengl.GL30.glBlitFramebuffer;
 import static org.lwjgl.opengl.GL30.glCheckFramebufferStatus;
 import static org.lwjgl.opengl.GL30.glDeleteFramebuffers;
+import static org.lwjgl.opengl.GL30.glDeleteRenderbuffers;
 import static org.lwjgl.opengl.GL30.glDeleteVertexArrays;
 import static org.lwjgl.opengl.GL30.glFramebufferTexture2D;
+import static org.lwjgl.opengl.GL30.glFramebufferRenderbuffer;
 import static org.lwjgl.opengl.GL30.glGenFramebuffers;
+import static org.lwjgl.opengl.GL30.glGenRenderbuffers;
 import static org.lwjgl.opengl.GL30.glGenVertexArrays;
 import static org.lwjgl.opengl.GL30.glGenerateMipmap;
+import static org.lwjgl.opengl.GL30.glRenderbufferStorage;
+import static org.lwjgl.opengl.GL30.glRenderbufferStorageMultisample;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
 /**
@@ -446,6 +463,157 @@ public class DesktopGlBackend implements RenderBackend {
         glDeleteFramebuffers(shadowMap.framebuffer());
         GpuResourceTracker.unregister("framebuffer", shadowMap.framebuffer());
         deleteTexture(shadowMap.texture());
+    }
+
+    @Override
+    public RenderTarget createRenderTarget(int width, int height, int samples, boolean depthBuffer) {
+        if (width <= 0 || height <= 0 || samples < 0 || samples == 1) {
+            throw new IllegalArgumentException("Invalid render target size or sample count");
+        }
+        int maxSize = glGetInteger(GL_MAX_RENDERBUFFER_SIZE);
+        if (width > maxSize || height > maxSize) {
+            throw new IllegalArgumentException(
+                    "Render target dimensions exceed the device limit " + maxSize + ": "
+                            + width + "x" + height);
+        }
+        int maxSamples = glGetInteger(GL_MAX_SAMPLES);
+        if (samples > maxSamples) {
+            throw new IllegalArgumentException(
+                    "Render target samples exceed the device limit " + maxSamples + ": " + samples);
+        }
+
+        int previousDrawFramebuffer = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        int previousReadFramebuffer = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
+        int previousTexture = glGetInteger(GL_TEXTURE_BINDING_2D);
+        int previousRenderbuffer = glGetInteger(GL_RENDERBUFFER_BINDING);
+        int framebuffer = 0;
+        int colorTexture = 0;
+        int colorRenderbuffer = 0;
+        int depthRenderbuffer = 0;
+        try {
+            framebuffer = glGenFramebuffers();
+            GpuResourceTracker.register("framebuffer", framebuffer);
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            if (samples == 0) {
+                colorTexture = glGenTextures();
+                GpuResourceTracker.register("texture", colorTexture);
+                glBindTexture(GL_TEXTURE_2D, colorTexture);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0,
+                        GL_RGBA, GL_FLOAT, (ByteBuffer) null);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                        GL_TEXTURE_2D, colorTexture, 0);
+            } else {
+                colorRenderbuffer = glGenRenderbuffers();
+                GpuResourceTracker.register("renderbuffer", colorRenderbuffer);
+                glBindRenderbuffer(GL_RENDERBUFFER, colorRenderbuffer);
+                glRenderbufferStorageMultisample(
+                        GL_RENDERBUFFER, samples, GL_RGBA16F, width, height);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                        GL_RENDERBUFFER, colorRenderbuffer);
+            }
+
+            if (depthBuffer) {
+                depthRenderbuffer = glGenRenderbuffers();
+                GpuResourceTracker.register("renderbuffer", depthRenderbuffer);
+                glBindRenderbuffer(GL_RENDERBUFFER, depthRenderbuffer);
+                if (samples == 0) {
+                    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+                } else {
+                    glRenderbufferStorageMultisample(
+                            GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, width, height);
+                }
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                        GL_RENDERBUFFER, depthRenderbuffer);
+            }
+
+            glDrawBuffer(GL_COLOR_ATTACHMENT0);
+            glReadBuffer(GL_COLOR_ATTACHMENT0);
+            int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+            if (status != GL_FRAMEBUFFER_COMPLETE) {
+                throw new IllegalStateException("HDR framebuffer is incomplete (status 0x"
+                        + Integer.toHexString(status) + ")");
+            }
+            return new RenderTarget(framebuffer, colorTexture, colorRenderbuffer, depthRenderbuffer,
+                    width, height, samples);
+        } catch (RuntimeException | Error failure) {
+            deleteRenderTargetObjects(framebuffer, colorTexture, colorRenderbuffer, depthRenderbuffer);
+            throw failure;
+        } finally {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFramebuffer);
+            glBindTexture(GL_TEXTURE_2D, previousTexture);
+            glBindRenderbuffer(GL_RENDERBUFFER, previousRenderbuffer);
+        }
+    }
+
+    @Override
+    public void bindRenderTarget(RenderTarget renderTarget) {
+        if (renderTarget == null) {
+            throw new IllegalArgumentException("Render target must not be null");
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, renderTarget.framebuffer());
+        glViewport(0, 0, renderTarget.width(), renderTarget.height());
+    }
+
+    @Override
+    public void bindDefaultFramebuffer(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Default framebuffer dimensions must be positive");
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, width, height);
+    }
+
+    @Override
+    public void resolveRenderTarget(RenderTarget source, RenderTarget destination) {
+        if (source == null || destination == null || !source.multisampled() || destination.multisampled()
+                || source.width() != destination.width() || source.height() != destination.height()) {
+            throw new IllegalArgumentException("Resolve requires matching multisample and single-sample targets");
+        }
+        int previousDrawFramebuffer = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
+        int previousReadFramebuffer = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
+        try {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, source.framebuffer());
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination.framebuffer());
+            glBlitFramebuffer(0, 0, source.width(), source.height(),
+                    0, 0, destination.width(), destination.height(),
+                    GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        } finally {
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, previousReadFramebuffer);
+        }
+    }
+
+    @Override
+    public void deleteRenderTarget(RenderTarget renderTarget) {
+        if (renderTarget == null) {
+            return;
+        }
+        deleteRenderTargetObjects(renderTarget.framebuffer(), renderTarget.colorTexture(),
+                renderTarget.colorRenderbuffer(), renderTarget.depthRenderbuffer());
+    }
+
+    private void deleteRenderTargetObjects(int framebuffer, int colorTexture,
+                                           int colorRenderbuffer, int depthRenderbuffer) {
+        if (framebuffer > 0) {
+            glDeleteFramebuffers(framebuffer);
+            GpuResourceTracker.unregister("framebuffer", framebuffer);
+        }
+        if (colorTexture > 0) {
+            deleteTexture(colorTexture);
+        }
+        if (colorRenderbuffer > 0) {
+            glDeleteRenderbuffers(colorRenderbuffer);
+            GpuResourceTracker.unregister("renderbuffer", colorRenderbuffer);
+        }
+        if (depthRenderbuffer > 0) {
+            glDeleteRenderbuffers(depthRenderbuffer);
+            GpuResourceTracker.unregister("renderbuffer", depthRenderbuffer);
+        }
     }
 
     @Override

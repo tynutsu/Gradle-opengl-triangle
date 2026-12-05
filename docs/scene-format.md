@@ -1,7 +1,7 @@
 # Scene format — `.scene.json`
 
-The scene format (Chapter 02 §2.4), as implemented in Phases 1–2B
-(Issues 06, 08, 09 and 50). One scene is one file, `<name>.scene.json`, JSON
+The scene format (Chapter 02 §2.4), as implemented in Phases 1–2C
+(Issues 06, 08–10 and 50). One scene is one file, `<name>.scene.json`, JSON
 (the Phase 0 library, Jackson — ADR 0002), UTF-8.
 
 ## Header
@@ -50,10 +50,44 @@ accepted.
 |---|---|---|
 | `Transform` | `position` [x, y, z] (metres), `rotation` [x, y, z] (Euler angles, degrees, YXZ order), `scale` [x, y, z] | position `[0,0,0]`, rotation `[0,0,0]`, scale `[1,1,1]` |
 | `MeshRenderer` | `mesh` (asset id, required), `material` (asset id), `visible` (boolean), `layer` (integer) | material `"material:white"`, visible `true`, layer `0` |
+| `SpriteRenderer` | `texture` (asset id, required), `pixelsPerUnit` (positive number), `billboard`, `visible` (booleans), `layer` (integer) | pixels per unit `100`, fixed orientation, visible `true`, layer `0` |
+| `TextRenderer` | `text`, `worldHeight` (positive metres), `colour` (linear RGB), `billboard`, `visible` (booleans), `layer` (integer) | empty text, height `0.25`, colour `[1,1,1]`, fixed orientation, visible `true`, layer `0` |
 | `Parent` | `parentId` (integer, required) | — |
 | `Camera` | `projection` (`"perspective"` or `"orthographic"`), `fovDegrees` (number), `orthoHalfHeight` (number, metres), `near` (number, metres, > 0), `far` (number, metres), `isMain` (boolean) | projection `"perspective"`, `fovDegrees` 60, `orthoHalfHeight` 5, `near` 0.1, `far` 100, `isMain` `false` |
 | `Light` | `type` (`"DIRECTIONAL"`, `"POINT"` or `"SPOT"`, required), `colour` (linear RGB), `intensity`, `range`, `innerConeDegrees`, `outerConeDegrees`, `castShadow`, `shadowMapSize` | colour `[1,1,1]`, intensity 1, range 10, cones 25°/40°, no shadow, map size 1024 |
 | `IrradianceProbe` | `influenceRadius` (positive number), `coefficients` (27 finite numbers: nine RGB spherical-harmonic coefficients; omitted until baked) | influence radius 3 metres, unbaked |
+
+Example sprite and Romanian text components:
+
+```json
+{
+  "SpriteRenderer": {
+    "texture": "textures/ui-icon.png",
+    "pixelsPerUnit": 64,
+    "billboard": true,
+    "visible": true,
+    "layer": 1
+  }
+}
+```
+
+```json
+{
+  "TextRenderer": {
+    "text": "Școala înțeleaptă",
+    "worldHeight": 0.4,
+    "colour": [1, 1, 1],
+    "billboard": true,
+    "visible": true,
+    "layer": 1
+  }
+}
+```
+
+Sprites and text render unlit after the material passes. Sprite dimensions
+come from the source texture dimensions divided by `pixelsPerUnit`.
+Text uses the bundled DejaVu Sans SDF atlas; atlas coverage and rendering
+details are in `docs/rendering.md`.
 
 A camera looks down its entity's local −Z axis, right-handed,
 Y-up — the same convention as `Transform` rotation. The

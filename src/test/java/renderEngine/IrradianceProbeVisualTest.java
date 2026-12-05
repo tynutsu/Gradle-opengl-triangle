@@ -73,7 +73,7 @@ class IrradianceProbeVisualTest {
                 float x = -1.4f + step * 0.35f;
                 int[] current = renderCentre(renderer, scene, context,
                         cameraTransform, quadTransform, transforms, x);
-                assertTrue(maxChannelDelta(previous, current) < 60,
+                assertTrue(maxLinearChannelDelta(previous, current) < 0.30f,
                         "probe blend should change smoothly at x=" + x
                                 + ": " + rgb(previous) + " to " + rgb(current));
                 if (step == 4) {
@@ -131,8 +131,15 @@ class IrradianceProbeVisualTest {
         return "(" + colour[0] + ", " + colour[1] + ", " + colour[2] + ")";
     }
 
-    private static int maxChannelDelta(int[] left, int[] right) {
-        return Math.max(Math.abs(left[0] - right[0]),
-                Math.max(Math.abs(left[1] - right[1]), Math.abs(left[2] - right[2])));
+    private static float maxLinearChannelDelta(int[] left, int[] right) {
+        return Math.max(Math.abs(toLinear(left[0]) - toLinear(right[0])),
+                Math.max(Math.abs(toLinear(left[1]) - toLinear(right[1])),
+                        Math.abs(toLinear(left[2]) - toLinear(right[2]))));
+    }
+
+    private static float toLinear(int srgb) {
+        float value = srgb / 255.0f;
+        return value <= 0.04045f ? value / 12.92f
+                : (float) Math.pow((value + 0.055f) / 1.055f, 2.4);
     }
 }

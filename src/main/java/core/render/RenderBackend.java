@@ -80,6 +80,22 @@ public interface RenderBackend {
         }
     }
 
+    /** A linear HDR colour target, optionally multisampled and depth-backed. */
+    record RenderTarget(int framebuffer, int colorTexture, int colorRenderbuffer, int depthRenderbuffer,
+                        int width, int height, int samples) {
+        public RenderTarget {
+            if (framebuffer <= 0 || width <= 0 || height <= 0 || samples < 0
+                    || (samples == 0 && colorTexture <= 0)
+                    || (samples > 0 && colorRenderbuffer <= 0)) {
+                throw new IllegalArgumentException("Invalid render target");
+            }
+        }
+
+        public boolean multisampled() {
+            return samples > 0;
+        }
+    }
+
     /** Mesh data as the caller sees it; {@code indices} null means a non-indexed draw. */
     record MeshData(float[] positions, float[] normals, float[] uvs, int[] indices) {
         public MeshData {
@@ -245,6 +261,21 @@ public interface RenderBackend {
 
     /** Deletes both GPU objects owned by the shadow map. */
     void deleteShadowMap(ShadowMap shadowMap);
+
+    /** Creates a linear RGBA16F target; samples 0 means single-sampled. */
+    RenderTarget createRenderTarget(int width, int height, int samples, boolean depthBuffer);
+
+    /** Binds a render target and sets its pixel viewport. */
+    void bindRenderTarget(RenderTarget renderTarget);
+
+    /** Binds the window framebuffer and sets its pixel viewport. */
+    void bindDefaultFramebuffer(int width, int height);
+
+    /** Resolves a multisampled target into a same-sized single-sample target. */
+    void resolveRenderTarget(RenderTarget source, RenderTarget destination);
+
+    /** Deletes every GPU object owned by a render target. */
+    void deleteRenderTarget(RenderTarget renderTarget);
 
     /**
      * Uploads texture pixels (8-bit RGBA, row-major, top row first)

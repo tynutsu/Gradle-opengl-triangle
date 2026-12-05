@@ -204,6 +204,12 @@ public final class SceneSerializer {
             if (parsedEntity.irradianceProbe != null) {
                 scene.addComponent(entity, parsedEntity.irradianceProbe);
             }
+            if (parsedEntity.spriteRenderer != null) {
+                scene.addComponent(entity, parsedEntity.spriteRenderer);
+            }
+            if (parsedEntity.textRenderer != null) {
+                scene.addComponent(entity, parsedEntity.textRenderer);
+            }
             for (Map.Entry<String, JsonNode> unknown : parsedEntity.unknownComponents.entrySet()) {
                 scene.addUnknownComponent(entity, unknown.getKey(), unknown.getValue());
             }
@@ -256,6 +262,14 @@ public final class SceneSerializer {
             IrradianceProbe probe = scene.getComponent(entity, IrradianceProbe.class);
             if (probe != null) {
                 components.put("IrradianceProbe", irradianceProbeNode(probe));
+            }
+            SpriteRenderer spriteRenderer = scene.getComponent(entity, SpriteRenderer.class);
+            if (spriteRenderer != null) {
+                components.put("SpriteRenderer", spriteRendererNode(spriteRenderer));
+            }
+            TextRenderer textRenderer = scene.getComponent(entity, TextRenderer.class);
+            if (textRenderer != null) {
+                components.put("TextRenderer", textRendererNode(textRenderer));
             }
             for (Map.Entry<String, JsonNode> unknown : scene.unknownComponents(entity).entrySet()) {
                 components.put(unknown.getKey(), unknown.getValue());
@@ -312,10 +326,13 @@ public final class SceneSerializer {
         private final Light light;
         private final Parent parent;
         private final IrradianceProbe irradianceProbe;
+        private final SpriteRenderer spriteRenderer;
+        private final TextRenderer textRenderer;
         private final Map<String, JsonNode> unknownComponents;
 
         private ParsedEntity(long id, String name, Transform transform, MeshRenderer meshRenderer,
                              Camera camera, Light light, Parent parent, IrradianceProbe irradianceProbe,
+                             SpriteRenderer spriteRenderer, TextRenderer textRenderer,
                              Map<String, JsonNode> unknownComponents) {
             this.id = id;
             this.name = name;
@@ -325,6 +342,8 @@ public final class SceneSerializer {
             this.light = light;
             this.parent = parent;
             this.irradianceProbe = irradianceProbe;
+            this.spriteRenderer = spriteRenderer;
+            this.textRenderer = textRenderer;
             this.unknownComponents = unknownComponents;
         }
     }
@@ -363,6 +382,8 @@ public final class SceneSerializer {
         Light light = null;
         Parent parent = null;
         IrradianceProbe irradianceProbe = null;
+        SpriteRenderer spriteRenderer = null;
+        TextRenderer textRenderer = null;
         Map<String, JsonNode> unknownComponents = new LinkedHashMap<>();
         JsonNode componentsNode = node.get("components");
         if (componentsNode != null && !componentsNode.isNull()) {
@@ -381,6 +402,8 @@ public final class SceneSerializer {
                     case "Light" -> light = parseLight(data, name, id);
                     case "Parent" -> parent = parseParent(data, name, id);
                     case "IrradianceProbe" -> irradianceProbe = parseIrradianceProbe(data, name, id);
+                    case "SpriteRenderer" -> spriteRenderer = parseSpriteRenderer(data, name, id);
+                    case "TextRenderer" -> textRenderer = parseTextRenderer(data, name, id);
                     case "Name" -> {
                         // The name lives on the entity itself ("name"
                         // field), not in components; a Name entry in
@@ -397,7 +420,52 @@ public final class SceneSerializer {
             }
         }
         return new ParsedEntity(id, name, transform, meshRenderer, camera, light, parent,
-                irradianceProbe, unknownComponents);
+                irradianceProbe, spriteRenderer, textRenderer, unknownComponents);
+    }
+
+    private SpriteRenderer parseSpriteRenderer(JsonNode data, String entityName, long entityId)
+            throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"SpriteRenderer\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "SpriteRenderer",
+                Set.of("texture", "pixelsPerUnit", "billboard", "visible", "layer"));
+        String texture = stringField(data, "texture", "", entityName, entityId, "SpriteRenderer");
+        float pixelsPerUnit = floatField(data, "pixelsPerUnit", 100.0f,
+                entityName, entityId, "SpriteRenderer");
+        boolean billboard = booleanField(data, "billboard", false, entityName, entityId, "SpriteRenderer");
+        boolean visible = booleanField(data, "visible", true, entityName, entityId, "SpriteRenderer");
+        int layer = intField(data, "layer", 0, entityName, entityId, "SpriteRenderer");
+        try {
+            return new SpriteRenderer(texture, pixelsPerUnit, billboard, visible, layer);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): invalid SpriteRenderer: " + e.getMessage(), null);
+        }
+    }
+
+    private TextRenderer parseTextRenderer(JsonNode data, String entityName, long entityId)
+            throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"TextRenderer\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "TextRenderer",
+                Set.of("text", "worldHeight", "colour", "billboard", "visible", "layer"));
+        String text = stringField(data, "text", "", entityName, entityId, "TextRenderer");
+        float worldHeight = floatField(data, "worldHeight", 0.25f,
+                entityName, entityId, "TextRenderer");
+        Vec3 colour = vec3Field(data, "colour", Vec3.ONE, entityName, entityId, "TextRenderer");
+        boolean billboard = booleanField(data, "billboard", false, entityName, entityId, "TextRenderer");
+        boolean visible = booleanField(data, "visible", true, entityName, entityId, "TextRenderer");
+        int layer = intField(data, "layer", 0, entityName, entityId, "TextRenderer");
+        try {
+            return new TextRenderer(text, worldHeight, colour, billboard, visible, layer);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): invalid TextRenderer: " + e.getMessage(), null);
+        }
     }
 
     private Fog parseFog(JsonNode data, String sceneName) throws SceneLoadException {
@@ -811,6 +879,27 @@ public final class SceneSerializer {
                 values.add(coefficient);
             }
         }
+        return node;
+    }
+
+    private ObjectNode spriteRendererNode(SpriteRenderer spriteRenderer) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("texture", spriteRenderer.textureAssetId());
+        node.put("pixelsPerUnit", spriteRenderer.pixelsPerUnit());
+        node.put("billboard", spriteRenderer.billboard());
+        node.put("visible", spriteRenderer.visible());
+        node.put("layer", spriteRenderer.layer());
+        return node;
+    }
+
+    private ObjectNode textRendererNode(TextRenderer textRenderer) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("text", textRenderer.text());
+        node.put("worldHeight", textRenderer.worldHeight());
+        node.set("colour", vec3Node(textRenderer.colour()));
+        node.put("billboard", textRenderer.billboard());
+        node.put("visible", textRenderer.visible());
+        node.put("layer", textRenderer.layer());
         return node;
     }
 

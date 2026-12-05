@@ -48,6 +48,28 @@ public final class Mat4 {
     }
 
     /**
+     * A world-space quad facing the camera, with its local +Z
+     * normal directed toward the eye.
+     */
+    public static Mat4 billboard(Vec3 position, Mat4 view, Vec3 scale) {
+        float[] cameraView = view.values;
+        float[] model = IDENTITY.values.clone();
+        model[0] = cameraView[0];
+        model[1] = cameraView[4];
+        model[2] = cameraView[8];
+        model[4] = cameraView[1];
+        model[5] = cameraView[5];
+        model[6] = cameraView[9];
+        model[8] = cameraView[2];
+        model[9] = cameraView[6];
+        model[10] = cameraView[10];
+        model[12] = position.x();
+        model[13] = position.y();
+        model[14] = position.z();
+        return new Mat4(model).multiply(scale(scale));
+    }
+
+    /**
      * Rotation matrix for Euler angles in degrees, applied in YXZ
      * order — yaw around Y, then pitch around X, then roll around Z
      * (Chapter 02 §2.3.3, decided once, never change it: it matches

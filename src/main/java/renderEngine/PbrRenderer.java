@@ -19,6 +19,8 @@ import scene.Entity;
 import scene.Mat4;
 import scene.MeshRenderer;
 import scene.Scene;
+import scene.SpriteRenderer;
+import scene.TextRenderer;
 import scene.Transform;
 import scene.Vec3;
 
@@ -38,6 +40,8 @@ import scene.Vec3;
  *   <li>Clear the framebuffer and draw the procedural sky.</li>
  *   <li>Draw opaque geometry with depth testing, then transparent
  *       geometry with blending and depth writes disabled.</li>
+ *   <li>Draw textured sprites and SDF text, then present through
+ *       the HDR post-processing pass.</li>
  * </ol>
  *
  * <p>Lights are scene components. Opaque geometry is culled against
@@ -61,10 +65,7 @@ public final class PbrRenderer {
 
     private static final Logger LOG = LoggerFactory.getLogger(PbrRenderer.class);
 
-    /**
-     * Fallback clear colour in sRGB. The procedural sky pass
-     * covers the framebuffer after this clear.
-     */
+    /** Linear fallback clear colour; the procedural sky covers the target after this clear. */
     public static final float[] CLEAR_COLOUR = {0.75f, 0.91f, 0.96f};
 
     private final RenderBackend backend;
@@ -72,11 +73,16 @@ public final class PbrRenderer {
     private final MaterialLibrary materials;
     private final FrameProfiler profiler = new FrameProfiler();
     private final Set<String> warnedMissingTextures = new HashSet<>();
-    private final Map<String, Integer> textureHandles = new HashMap<>();
+    private final Set<String> unavailableTextures = new HashSet<>();
+    private final Map<String, TextureResource> textures = new HashMap<>();
     private final SceneLighting lighting;
+    private final PostProcessor postProcessor;
+    private final SceneSpriteRenderer spriteRenderer;
+    private final SceneTextRenderer textRenderer;
     private final Path assetsRoot;
 
     private int program = -1;
+    private PostProcessingSettings postProcessingSettings = PostProcessingSettings.DEFAULT;
     /** The weather wetness, 0 (dry) to 1 (soaked): raises every material's wetness (Chapter 21). */
     private float weatherWetness;
 
@@ -92,6 +98,9 @@ public final class PbrRenderer {
         this.meshCache = new MeshCache(backend);
         this.materials = new MaterialLibrary(assetsRoot);
         this.lighting = new SceneLighting(backend);
+        this.postProcessor = new PostProcessor(backend);
+        this.spriteRenderer = new SceneSpriteRenderer(backend, this);
+        this.textRenderer = new SceneTextRenderer(backend);
     }
 
     /** The mesh cache this renderer uses. */
@@ -125,8 +134,17 @@ public final class PbrRenderer {
         return weatherWetness;
     }
 
+    /** Sets the exposure and independently toggleable post effects for subsequent frames. */
+    public void setPostProcessingSettings(PostProcessingSettings settings) {
+        this.postProcessingSettings = java.util.Objects.requireNonNull(settings, "settings");
+    }
+
+    public PostProcessingSettings postProcessingSettings() {
+        return postProcessingSettings;
+    }
+
     /**
-     * Resolves every mesh, material and texture the scene uses,
+     * Resolves every mesh, material, texture and text glyph mesh the scene uses,
      * before the first frame. Each unknown id logs its WARN
      * here, at load time — so a scene with a typo reports it
      * once, up front, instead of once per frame while rendering.
@@ -143,6 +161,13 @@ public final class PbrRenderer {
             Material material = materials.materialFor(renderer.materialAssetId(), scene.nameOf(entity));
             textureHandleFor(material);
         }
+        for (Entity entity : scene.entitiesWith(SpriteRenderer.class, Transform.class)) {
+            SpriteRenderer sprite = scene.getComponent(entity, SpriteRenderer.class);
+            if (sprite.visible()) {
+                textureResourceForAsset(sprite.textureAssetId(), scene.nameOf(entity));
+            }
+        }
+        textRenderer.preload(scene);
     }
 
     /**
@@ -166,8 +191,8 @@ public final class PbrRenderer {
         List<SceneLighting.FrameLight> lights = lighting.prepare(scene, camera, aspect, shadowCasters);
         profiler.end("shadows");
 
-        context.setViewport(0, 0, framebufferWidth, framebufferHeight);
-        backend.setFramebufferSrgb(true);
+        postProcessor.beginScene(framebufferWidth, framebufferHeight, postProcessingSettings.msaaSamples());
+        backend.setFramebufferSrgb(false);
         backend.clear(CLEAR_COLOUR[0], CLEAR_COLOUR[1], CLEAR_COLOUR[2], 1.0f);
         backend.setDepthTest(false);
         backend.setDepthMask(false);
@@ -202,6 +227,15 @@ public final class PbrRenderer {
         profiler.end("transparent");
         backend.setBlending(false);
         backend.setDepthMask(true);
+        profiler.begin("sprites");
+        spriteRenderer.render(scene, camera);
+        profiler.end("sprites");
+        profiler.begin("text");
+        textRenderer.render(scene, camera);
+        profiler.end("text");
+        profiler.begin("post");
+        postProcessor.finishScene(postProcessingSettings);
+        profiler.end("post");
         profiler.endFrame();
     }
 
@@ -310,30 +344,39 @@ public final class PbrRenderer {
     int textureHandleFor(Material material) {
         String textureId = material.albedoTexture();
         if (textureId == null) {
-            return checkerboardHandle();
+            return checkerboardTexture().handle();
         }
-        Integer cached = textureHandles.get(textureId);
+        return textureResourceForAsset(textureId, "material").handle();
+    }
+
+    TextureResource textureResourceForAsset(String textureId, String entityName) {
+        TextureResource cached = textures.get(textureId);
         if (cached != null) {
             return cached;
+        }
+        if (unavailableTextures.contains(textureId)) {
+            return checkerboardTexture();
         }
         Path file = assetsRoot.resolve(textureId);
         try {
             TextureLoader.LoadedTexture loaded = TextureLoader.load(file);
             int handle = backend.uploadTexture(
                     new RenderBackend.TextureSpec(loaded.width(), loaded.height(), true, true), loaded.rgba());
-            textureHandles.put(textureId, handle);
-            return handle;
+            TextureResource resource = new TextureResource(handle, loaded.width(), loaded.height());
+            textures.put(textureId, resource);
+            return resource;
         } catch (IOException e) {
+            unavailableTextures.add(textureId);
             if (warnedMissingTextures.add(textureId)) {
-                LOG.warn("Texture '{}' could not be loaded ({}): using the magenta checkerboard instead",
-                        textureId, e.getMessage());
+                LOG.warn("Texture '{}' on '{}' could not be loaded ({}): using the magenta checkerboard instead",
+                        textureId, entityName, e.getMessage());
             }
-            return checkerboardHandle();
+            return checkerboardTexture();
         }
     }
 
-    private int checkerboardHandle() {
-        Integer cached = textureHandles.get("texture:magenta-checkerboard");
+    private TextureResource checkerboardTexture() {
+        TextureResource cached = textures.get("texture:magenta-checkerboard");
         if (cached != null) {
             return cached;
         }
@@ -341,8 +384,9 @@ public final class PbrRenderer {
         int handle = backend.uploadTexture(
                 new RenderBackend.TextureSpec(checkerboard.width(), checkerboard.height(), true, true),
                 checkerboard.rgba());
-        textureHandles.put("texture:magenta-checkerboard", handle);
-        return handle;
+        TextureResource resource = new TextureResource(handle, checkerboard.width(), checkerboard.height());
+        textures.put("texture:magenta-checkerboard", resource);
+        return resource;
     }
 
     /**
@@ -352,15 +396,20 @@ public final class PbrRenderer {
      * in Issue 08). The old GPU texture is deleted.
      */
     public void invalidateTexture(String textureAssetId) {
-        Integer handle = textureHandles.remove(textureAssetId);
-        if (handle != null) {
-            backend.deleteTexture(handle);
+        TextureResource resource = textures.remove(textureAssetId);
+        if (resource != null) {
+            backend.deleteTexture(resource.handle());
         }
+        unavailableTextures.remove(textureAssetId);
+        warnedMissingTextures.remove(textureAssetId);
     }
 
     /** The number of texture handles currently cached — for tests. */
     int cachedTextureCount() {
-        return textureHandles.size();
+        return textures.size();
+    }
+
+    record TextureResource(int handle, int width, int height) {
     }
 
     /** The compiled PBR program handle, or −1 before the first frame. */
@@ -430,16 +479,20 @@ public final class PbrRenderer {
 
     /** Deletes the program and every cached mesh and texture. Call on shutdown; the handles are invalid afterwards. */
     public void clear() {
+        postProcessor.clear();
+        spriteRenderer.clear();
+        textRenderer.clear();
         if (program >= 0) {
             backend.deleteProgram(program);
             program = -1;
         }
         lighting.clear();
         meshCache.clear();
-        for (int handle : textureHandles.values()) {
-            backend.deleteTexture(handle);
+        for (TextureResource texture : textures.values()) {
+            backend.deleteTexture(texture.handle());
         }
-        textureHandles.clear();
+        textures.clear();
         warnedMissingTextures.clear();
+        unavailableTextures.clear();
     }
 }
