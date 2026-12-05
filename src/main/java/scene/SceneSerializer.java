@@ -179,6 +179,7 @@ public final class SceneSerializer {
         validateParents(parsed);
         validateCameras(parsed);
         validateLightBudget(parsed);
+        validateIrradianceProbes(parsed);
 
         Scene scene = new Scene(sceneName);
         scene.setEditorBlock(rootObject.get("editor"));
@@ -199,6 +200,9 @@ public final class SceneSerializer {
             }
             if (parsedEntity.parent != null) {
                 scene.addComponent(entity, parsedEntity.parent);
+            }
+            if (parsedEntity.irradianceProbe != null) {
+                scene.addComponent(entity, parsedEntity.irradianceProbe);
             }
             for (Map.Entry<String, JsonNode> unknown : parsedEntity.unknownComponents.entrySet()) {
                 scene.addUnknownComponent(entity, unknown.getKey(), unknown.getValue());
@@ -248,6 +252,10 @@ public final class SceneSerializer {
                 ObjectNode parentNode = MAPPER.createObjectNode();
                 parentNode.put("parentId", parent.parentEntityId());
                 components.put("Parent", parentNode);
+            }
+            IrradianceProbe probe = scene.getComponent(entity, IrradianceProbe.class);
+            if (probe != null) {
+                components.put("IrradianceProbe", irradianceProbeNode(probe));
             }
             for (Map.Entry<String, JsonNode> unknown : scene.unknownComponents(entity).entrySet()) {
                 components.put(unknown.getKey(), unknown.getValue());
@@ -303,10 +311,12 @@ public final class SceneSerializer {
         private final Camera camera;
         private final Light light;
         private final Parent parent;
+        private final IrradianceProbe irradianceProbe;
         private final Map<String, JsonNode> unknownComponents;
 
         private ParsedEntity(long id, String name, Transform transform, MeshRenderer meshRenderer,
-                             Camera camera, Light light, Parent parent, Map<String, JsonNode> unknownComponents) {
+                             Camera camera, Light light, Parent parent, IrradianceProbe irradianceProbe,
+                             Map<String, JsonNode> unknownComponents) {
             this.id = id;
             this.name = name;
             this.transform = transform;
@@ -314,6 +324,7 @@ public final class SceneSerializer {
             this.camera = camera;
             this.light = light;
             this.parent = parent;
+            this.irradianceProbe = irradianceProbe;
             this.unknownComponents = unknownComponents;
         }
     }
@@ -351,6 +362,7 @@ public final class SceneSerializer {
         Camera camera = null;
         Light light = null;
         Parent parent = null;
+        IrradianceProbe irradianceProbe = null;
         Map<String, JsonNode> unknownComponents = new LinkedHashMap<>();
         JsonNode componentsNode = node.get("components");
         if (componentsNode != null && !componentsNode.isNull()) {
@@ -368,6 +380,7 @@ public final class SceneSerializer {
                     case "Camera" -> camera = parseCamera(data, name, id);
                     case "Light" -> light = parseLight(data, name, id);
                     case "Parent" -> parent = parseParent(data, name, id);
+                    case "IrradianceProbe" -> irradianceProbe = parseIrradianceProbe(data, name, id);
                     case "Name" -> {
                         // The name lives on the entity itself ("name"
                         // field), not in components; a Name entry in
@@ -383,7 +396,8 @@ public final class SceneSerializer {
                 }
             }
         }
-        return new ParsedEntity(id, name, transform, meshRenderer, camera, light, parent, unknownComponents);
+        return new ParsedEntity(id, name, transform, meshRenderer, camera, light, parent,
+                irradianceProbe, unknownComponents);
     }
 
     private Fog parseFog(JsonNode data, String sceneName) throws SceneLoadException {
@@ -553,6 +567,59 @@ public final class SceneSerializer {
             LightBudget.validate(lights);
         } catch (IllegalArgumentException e) {
             throw new SceneLoadException(e.getMessage(), null);
+        }
+    }
+
+    private void validateIrradianceProbes(List<ParsedEntity> parsed) throws SceneLoadException {
+        int count = 0;
+        for (ParsedEntity entity : parsed) {
+            if (entity.irradianceProbe == null) {
+                continue;
+            }
+            count++;
+            if (entity.transform == null) {
+                throw new SceneLoadException("Entity '" + entity.name + "' (id " + entity.id
+                        + "): IrradianceProbe requires a Transform", null);
+            }
+        }
+        if (count > IrradianceProbe.MAX_PROBES) {
+            throw new SceneLoadException("Scene has " + count + " irradiance probes; maximum is "
+                    + IrradianceProbe.MAX_PROBES, null);
+        }
+    }
+
+    private IrradianceProbe parseIrradianceProbe(JsonNode data, String entityName, long entityId)
+            throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"IrradianceProbe\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "IrradianceProbe",
+                Set.of("influenceRadius", "coefficients"));
+        float radius = floatField(data, "influenceRadius", 3.0f, entityName, entityId, "IrradianceProbe");
+        JsonNode coefficientsNode = data.get("coefficients");
+        float[] coefficients = null;
+        if (coefficientsNode != null && !coefficientsNode.isNull()) {
+            if (!coefficientsNode.isArray() || coefficientsNode.size() != IrradianceProbe.DATA_SIZE) {
+                throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                        + "): IrradianceProbe \"coefficients\" must contain "
+                        + IrradianceProbe.DATA_SIZE + " numbers", null);
+            }
+            coefficients = new float[IrradianceProbe.DATA_SIZE];
+            for (int i = 0; i < coefficients.length; i++) {
+                JsonNode value = coefficientsNode.get(i);
+                if (!value.isNumber() || !Double.isFinite(value.doubleValue())) {
+                    throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                            + "): IrradianceProbe coefficient " + i + " must be finite", null);
+                }
+                coefficients[i] = value.floatValue();
+            }
+        }
+        try {
+            return new IrradianceProbe(radius, coefficients);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): invalid IrradianceProbe: " + e.getMessage(), null);
         }
     }
 
@@ -731,6 +798,19 @@ public final class SceneSerializer {
         node.put("outerConeDegrees", light.outerConeDegrees());
         node.put("castShadow", light.castShadow());
         node.put("shadowMapSize", light.shadowMapSize());
+        return node;
+    }
+
+    private ObjectNode irradianceProbeNode(IrradianceProbe probe) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("influenceRadius", probe.influenceRadius());
+        float[] coefficients = probe.coefficients();
+        if (coefficients != null) {
+            ArrayNode values = node.putArray("coefficients");
+            for (float coefficient : coefficients) {
+                values.add(coefficient);
+            }
+        }
         return node;
     }
 

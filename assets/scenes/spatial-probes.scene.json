@@ -1,0 +1,130 @@
+{
+  "format" : "engine-scene",
+  "formatVersion" : 1,
+  "name" : "Spatial Irradiance Probes",
+  "entities" : [ {
+    "id" : 1,
+    "name" : "Main Camera",
+    "components" : {
+      "Camera" : {
+        "projection" : "perspective",
+        "fovDegrees" : 60.000000,
+        "orthoHalfHeight" : 5.000000,
+        "near" : 0.100000,
+        "far" : 100.000000,
+        "isMain" : true
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.800000, 7.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 2,
+    "name" : "Ground",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:plane",
+        "material" : "materials/checker-ground.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 12.000000, 1.000000, 12.000000 ]
+      }
+    }
+  }, {
+    "id" : 3,
+    "name" : "Warm Emitter",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:cube",
+        "material" : "materials/warm-emissive.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ -2.000000, 1.500000, -1.000000 ],
+        "rotation" : [ 20.000000, 20.000000, 0.000000 ],
+        "scale" : [ 0.350000, 0.350000, 0.350000 ]
+      }
+    }
+  }, {
+    "id" : 4,
+    "name" : "Cool Emitter",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:cube",
+        "material" : "materials/cool-emissive.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 2.000000, 1.500000, -1.000000 ],
+        "rotation" : [ 20.000000, -20.000000, 0.000000 ],
+        "scale" : [ 0.350000, 0.350000, 0.350000 ]
+      }
+    }
+  }, {
+    "id" : 5,
+    "name" : "Diffuse Object",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/calib-0.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.600000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.200000, 1.200000, 1.200000 ]
+      }
+    }
+  }, {
+    "id" : 6,
+    "name" : "Warm Probe",
+    "components" : {
+      "IrradianceProbe" : {
+        "influenceRadius" : 3.500000,
+        "coefficients" : [ 5.009729, 5.779047, 7.324242, 1.023847, 0.814756, 1.078712, -0.829389, 0.066591, 0.132240, -0.548500, -0.137166, -0.127466, -0.126101, 0.038339, 0.055142, -0.310842, 0.026916, 0.048743, 0.323069, 0.071914, 0.026037, 0.269383, -0.019572, -0.035317, 0.106812, 0.079549, 0.004819 ]
+      },
+      "Transform" : {
+        "position" : [ -1.500000, 1.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 7,
+    "name" : "Middle Probe",
+    "components" : {
+      "IrradianceProbe" : {
+        "influenceRadius" : 3.500000,
+        "coefficients" : [ 1.213261, 1.632581, 1.992392, -0.127977, -0.074309, 0.004128, 0.000060, 0.000481, 0.000976, -0.000400, -0.000246, -0.000017, 0.000723, 0.000872, 0.000966, -0.000270, -0.000143, 0.000039, -0.006556, -0.003740, 0.000358, 0.000217, 0.000122, -0.000016, -0.011116, -0.006475, 0.000314 ]
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 8,
+    "name" : "Cool Probe",
+    "components" : {
+      "IrradianceProbe" : {
+        "influenceRadius" : 3.500000,
+        "coefficients" : [ 4.148170, 5.888020, 8.424898, 0.500711, 0.806151, 1.554231, 0.063997, 0.070598, -0.809258, 0.108835, 0.136500, 0.590704, -0.034330, -0.041789, 0.107275, 0.024195, 0.024749, -0.269456, 0.082681, 0.067129, 0.298420, 0.018852, 0.017849, -0.274499, 0.167766, 0.114890, 0.027364 ]
+      },
+      "Transform" : {
+        "position" : [ 1.500000, 1.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  } ]
+}

@@ -1,7 +1,7 @@
 # Scene format — `.scene.json`
 
 The scene format (Chapter 02 §2.4), as implemented in Phases 1–2B
-(Issues 06, 08 and 09). One scene is one file, `<name>.scene.json`, JSON
+(Issues 06, 08, 09 and 50). One scene is one file, `<name>.scene.json`, JSON
 (the Phase 0 library, Jackson — ADR 0002), UTF-8.
 
 ## Header
@@ -53,6 +53,7 @@ accepted.
 | `Parent` | `parentId` (integer, required) | — |
 | `Camera` | `projection` (`"perspective"` or `"orthographic"`), `fovDegrees` (number), `orthoHalfHeight` (number, metres), `near` (number, metres, > 0), `far` (number, metres), `isMain` (boolean) | projection `"perspective"`, `fovDegrees` 60, `orthoHalfHeight` 5, `near` 0.1, `far` 100, `isMain` `false` |
 | `Light` | `type` (`"DIRECTIONAL"`, `"POINT"` or `"SPOT"`, required), `colour` (linear RGB), `intensity`, `range`, `innerConeDegrees`, `outerConeDegrees`, `castShadow`, `shadowMapSize` | colour `[1,1,1]`, intensity 1, range 10, cones 25°/40°, no shadow, map size 1024 |
+| `IrradianceProbe` | `influenceRadius` (positive number), `coefficients` (27 finite numbers: nine RGB spherical-harmonic coefficients; omitted until baked) | influence radius 3 metres, unbaked |
 
 A camera looks down its entity's local −Z axis, right-handed,
 Y-up — the same convention as `Transform` rotation. The
@@ -85,6 +86,10 @@ holds only the projection.
 - A scene may have at most 16 lights, one shadowed directional
   light and four shadowed spot lights. Exceeding any budget is a
   load error.
+- A scene may have at most 8 irradiance probes. Each probe entity
+  requires a `Transform`; `influenceRadius` controls the smooth
+  spatial fade. A probe without `coefficients` is authorable but
+  does not affect rendering until baked.
 - The `MeshRenderer` mesh ids understood today are the built-in
   primitives — `primitive:triangle`, `primitive:quad`,
   `primitive:cube`, `primitive:plane`, `primitive:sphere`,
@@ -156,3 +161,11 @@ fog. Colours are linear RGB; omitted values use these defaults:
   directional sun. The main camera sits at (0, 1.6, 5). Load it
   with `./gradlew run --args="assets/scenes/reference-pbr.scene.json"`.
   It is also the visual test's scene (`ReferenceSceneVisualTest`).
+- `assets/scenes/spatial-probes-source.scene.json` — the authoring
+  scene for the probe example, with warm/cool emitters and three
+  unbaked probe placements.
+- `assets/scenes/spatial-probes.scene.json` — the same scene with
+  deterministic baked coefficients. Recreate it with
+  `.\gradlew.bat bakeIrradiance "-Pscene=assets\scenes\spatial-probes-source.scene.json" "-Poutput=assets\scenes\spatial-probes.scene.json"`
+  and view it with
+  `.\gradlew.bat run --args="assets\scenes\spatial-probes.scene.json"`.

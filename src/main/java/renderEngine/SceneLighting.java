@@ -8,12 +8,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import core.render.RenderBackend;
 import core.render.RenderBackend.ShadowMap;
 import scene.Camera;
 import scene.CameraSystem;
 import scene.Entity;
 import scene.Fog;
+import scene.IrradianceProbe;
 import scene.Light;
 import scene.LightBudget;
 import scene.Mat4;
@@ -24,6 +28,7 @@ import scene.Vec3;
 /** Owns scene-light uniforms, shadow maps, the procedural sky and diffuse IBL texture. */
 final class SceneLighting {
 
+    private static final Logger LOG = LoggerFactory.getLogger(SceneLighting.class);
     static final Vec3 SKY_ZENITH = new Vec3(0.38f, 0.61f, 0.84f);
     static final Vec3 SKY_HORIZON = new Vec3(0.69f, 0.79f, 0.83f);
 
@@ -36,6 +41,7 @@ final class SceneLighting {
 
     private final RenderBackend backend;
     private final Map<Long, ShadowMap> shadowMaps = new HashMap<>();
+    private final Set<Long> warnedUnbakedProbes = new HashSet<>();
     private int skyProgram = -1;
     private int shadowProgram = -1;
     private int skyMesh = -1;
@@ -129,11 +135,47 @@ final class SceneLighting {
         backend.drawMesh(skyMesh);
     }
 
-    void uploadUniforms(int program, Fog fog, List<FrameLight> lights) {
+    void uploadUniforms(int program, Fog fog, List<FrameLight> lights, Scene scene) {
         uploadLights(program, lights);
         uploadFog(program, fog);
+        uploadProbes(program, scene);
         backend.bindTexture(irradianceMapHandle, IRRADIANCE_TEXTURE_UNIT);
         backend.setInt(program, "uIrradianceMap", IRRADIANCE_TEXTURE_UNIT);
+    }
+
+    private void uploadProbes(int program, Scene scene) {
+        List<Entity> probes = new ArrayList<>();
+        for (Entity entity : scene.entitiesWith(IrradianceProbe.class, Transform.class)) {
+            IrradianceProbe probe = scene.getComponent(entity, IrradianceProbe.class);
+            if (!probe.isBaked()) {
+                if (warnedUnbakedProbes.add(entity.id)) {
+                    LOG.warn("Irradiance probe '{}' has not been baked; using global irradiance there",
+                            scene.nameOf(entity));
+                }
+                continue;
+            }
+            probes.add(entity);
+        }
+        if (probes.size() > IrradianceProbe.MAX_PROBES) {
+            throw new IllegalArgumentException("Scene has " + probes.size()
+                    + " baked irradiance probes; maximum is " + IrradianceProbe.MAX_PROBES);
+        }
+        backend.setInt(program, "uProbeCount", probes.size());
+        for (int i = 0; i < probes.size(); i++) {
+            Entity entity = probes.get(i);
+            IrradianceProbe probe = scene.getComponent(entity, IrradianceProbe.class);
+            Vec3 position = scene.getComponent(entity, Transform.class).worldPosition();
+            backend.setVec3(program, "uProbePositions[" + i + "]",
+                    position.x(), position.y(), position.z());
+            backend.setFloat(program, "uProbeRadii[" + i + "]", probe.influenceRadius());
+            float[] coefficients = probe.coefficients();
+            for (int coefficient = 0; coefficient < IrradianceProbe.SH_COEFFICIENT_COUNT; coefficient++) {
+                int offset = coefficient * IrradianceProbe.CHANNEL_COUNT;
+                int uniformIndex = i * IrradianceProbe.SH_COEFFICIENT_COUNT + coefficient;
+                backend.setVec3(program, "uProbeCoefficients[" + uniformIndex + "]",
+                        coefficients[offset], coefficients[offset + 1], coefficients[offset + 2]);
+            }
+        }
     }
 
     private void uploadLights(int program, List<FrameLight> lights) {
@@ -285,5 +327,6 @@ final class SceneLighting {
             backend.deleteShadowMap(shadowMap);
         }
         shadowMaps.clear();
+        warnedUnbakedProbes.clear();
     }
 }

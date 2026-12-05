@@ -183,7 +183,7 @@ public final class PbrRenderer {
 
         Vec3 cameraPosition = positionFromViewMatrix(camera.view());
         backend.setVec3(program, "uCameraPosition", cameraPosition.x(), cameraPosition.y(), cameraPosition.z());
-        lighting.uploadUniforms(program, scene.fog(), lights);
+        lighting.uploadUniforms(program, scene.fog(), lights, scene);
 
         profiler.begin("opaque");
         backend.setBlending(false);

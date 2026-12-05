@@ -149,10 +149,37 @@ Image-based lighting currently uses a CPU-generated
 cosine-convolved irradiance lookup for diffuse ambient lighting.
 Environment specular is intentionally omitted: prefiltered specular
 and its split-sum BRDF LUT are deferred to Phase 13. Direct-light
-specular remains enabled. Spatial light probes are tracked separately
-in [GitHub issue #61](https://github.com/tynutsu/Gradle-opengl-triangle/issues/61)
-and are required before Phase 2C. The inverse-transpose
-normal matrix handles non-uniform model scaling. Opaque meshes are
+specular remains enabled.
+
+Spatial irradiance probes store nine RGB spherical-harmonic
+coefficients per probe and are blended by world-space distance for
+each fragment. Probe influence fades smoothly to the existing global
+irradiance, which remains the fallback outside probe coverage. Scenes
+support up to eight probes, each placed on an entity with a
+`Transform`, keeping the shader within the minimum fragment-uniform
+budget.
+Author probe locations in a scene, then bake to a separate output:
+
+```powershell
+.\gradlew.bat bakeIrradiance "-Pscene=assets\scenes\spatial-probes-source.scene.json" "-Poutput=assets\scenes\spatial-probes.scene.json"
+.\gradlew.bat run --args="assets\scenes\spatial-probes.scene.json"
+```
+
+The deterministic CPU bake treats every visible opaque built-in mesh
+at its current world transform as static and excludes transparent
+meshes. It evaluates emissive response, direct directional/point/spot
+lighting with ray-tested occlusion, and the procedural sky, then
+projects the result into nine diffuse SH coefficients using a fixed
+128-ray Fibonacci sphere. Sky lighting on surfaces uses a fixed
+32-sample cosine hemisphere. Textured materials are sampled once at
+each triangle's UV centroid; this is intentionally a coarse texture
+approximation. Imported meshes are not yet supported and cause the
+baker to report an error rather than silently omit geometry. This is
+a deterministic one-bounce approximation, not real-time GI: changes
+to static geometry, materials, lights, environment or probe placement
+require rebaking, and probes do not update dynamically. The
+inverse-transpose normal matrix handles non-uniform model scaling.
+Opaque meshes are
 frustum-culled and sorted front-to-back; transparent meshes are
 sorted back-to-front.
 
