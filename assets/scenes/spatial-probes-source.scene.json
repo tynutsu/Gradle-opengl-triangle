@@ -1,0 +1,136 @@
+{
+  "format": "engine-scene",
+  "formatVersion": 1,
+  "name": "Spatial Irradiance Probes",
+  "entities": [
+    {
+      "id": 1,
+      "name": "Main Camera",
+      "components": {
+        "Camera": {
+          "projection": "perspective",
+          "fovDegrees": 60,
+          "orthoHalfHeight": 5,
+          "near": 0.1,
+          "far": 100,
+          "isMain": true
+        },
+        "Transform": {
+          "position": [0, 1.8, 7],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Ground",
+      "components": {
+        "MeshRenderer": {
+          "mesh": "primitive:plane",
+          "material": "materials/checker-ground.material.json",
+          "visible": true,
+          "layer": 0
+        },
+        "Transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0],
+          "scale": [12, 1, 12]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "Warm Emitter",
+      "components": {
+        "MeshRenderer": {
+          "mesh": "primitive:cube",
+          "material": "materials/warm-emissive.material.json",
+          "visible": true,
+          "layer": 0
+        },
+        "Transform": {
+          "position": [-2, 1.5, -1],
+          "rotation": [20, 20, 0],
+          "scale": [0.35, 0.35, 0.35]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Cool Emitter",
+      "components": {
+        "MeshRenderer": {
+          "mesh": "primitive:cube",
+          "material": "materials/cool-emissive.material.json",
+          "visible": true,
+          "layer": 0
+        },
+        "Transform": {
+          "position": [2, 1.5, -1],
+          "rotation": [20, -20, 0],
+          "scale": [0.35, 0.35, 0.35]
+        }
+      }
+    },
+    {
+      "id": 5,
+      "name": "Diffuse Object",
+      "components": {
+        "MeshRenderer": {
+          "mesh": "primitive:sphere",
+          "material": "materials/calib-0.material.json",
+          "visible": true,
+          "layer": 0
+        },
+        "Transform": {
+          "position": [0, 0.6, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1.2, 1.2, 1.2]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "name": "Warm Probe",
+      "components": {
+        "IrradianceProbe": {
+          "influenceRadius": 3.5
+        },
+        "Transform": {
+          "position": [-1.5, 1, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 7,
+      "name": "Middle Probe",
+      "components": {
+        "IrradianceProbe": {
+          "influenceRadius": 3.5
+        },
+        "Transform": {
+          "position": [0, 1, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": 8,
+      "name": "Cool Probe",
+      "components": {
+        "IrradianceProbe": {
+          "influenceRadius": 3.5
+        },
+        "Transform": {
+          "position": [1.5, 1, 0],
+          "rotation": [0, 0, 0],
+          "scale": [1, 1, 1]
+        }
+      }
+    }
+  ]
+}

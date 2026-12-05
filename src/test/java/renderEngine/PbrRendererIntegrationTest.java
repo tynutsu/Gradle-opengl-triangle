@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import scene.Camera;
 import scene.Entity;
 import scene.Fog;
+import scene.IrradianceProbe;
 import scene.Light;
 import scene.MeshRenderer;
 import scene.Scene;
@@ -91,6 +92,30 @@ class PbrRendererIntegrationTest {
             assertFalse(pixelsEqual(centre, sky), "the centre of the frame should not be sky");
             renderer.clear();
         } finally {
+            context.close();
+        }
+    }
+
+    @Test
+    void bakedSpatialProbeExampleLoadsAndRenders() throws Exception {
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
+        PbrRenderer renderer = null;
+        try {
+            Scene scene = new SceneSerializer().load(Path.of("assets", "scenes", "spatial-probes.scene.json"));
+            assertEquals(3, scene.entitiesWith(IrradianceProbe.class).size());
+            for (Entity entity : scene.entitiesWith(IrradianceProbe.class)) {
+                assertTrue(scene.getComponent(entity, IrradianceProbe.class).isBaked());
+            }
+            new TransformSystem().update(scene, 0);
+            renderer = new PbrRenderer(backend, Path.of("assets"));
+            renderer.render(scene, context);
+            glFinish();
+            assertTrue(glGetError() == GL_NO_ERROR, "GL error after rendering the spatial-probe example");
+        } finally {
+            if (renderer != null) {
+                renderer.clear();
+            }
             context.close();
         }
     }

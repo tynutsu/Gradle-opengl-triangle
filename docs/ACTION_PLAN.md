@@ -3362,19 +3362,19 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Define and serialize probe placement and baked irradiance data in scene files
-- [ ] Implement a deterministic diffuse-irradiance bake for static scene content
-- [ ] Sample and blend nearby probes for dynamic renderables, with global-irradiance fallback
-- [ ] Add a probe example scene and document bake workflow and limitations
-- [ ] Add unit, integration, and visual coverage for serialization, sampling, fallback, and spatial variation
+- [x] Define and serialize probe placement and baked irradiance data in scene files
+- [x] Implement a deterministic diffuse-irradiance bake for static scene content
+- [x] Sample and blend nearby probes for dynamic renderables, with global-irradiance fallback
+- [x] Add a probe example scene and document bake workflow and limitations
+- [x] Add unit, integration, and visual coverage for serialization, sampling, fallback, and spatial variation
 
 ### Acceptance Criteria
 
-- [ ] Probe data round-trips through scene serialization and the bake is reproducible for unchanged inputs
-- [ ] A dynamic object receives different diffuse ambient lighting in distinct probe regions, with no abrupt transition while moving between them
-- [ ] Objects outside probe coverage use global irradiance without errors
-- [ ] The bake's static-scene assumptions and approximation are documented; no real-time GI is claimed
-- [ ] All previous tests still pass
+- [x] Probe data round-trips through scene serialization and the bake is reproducible for unchanged inputs
+- [x] A dynamic object receives different diffuse ambient lighting in distinct probe regions, with no abrupt transition while moving between them
+- [x] Objects outside probe coverage use global irradiance without errors
+- [x] The bake's static-scene assumptions and approximation are documented; no real-time GI is claimed
+- [x] All previous tests still pass
 
 ### Definition of Done
 

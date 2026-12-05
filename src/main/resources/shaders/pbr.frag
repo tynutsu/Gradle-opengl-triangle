@@ -35,6 +35,12 @@ uniform LightData uLights[16];
 uniform sampler2D uShadowMaps[5];
 uniform float uShadowTexelSizes[5];
 uniform sampler2D uIrradianceMap;
+const int MAX_PROBES = 8;
+const int SH_COEFFICIENT_COUNT = 9;
+uniform int uProbeCount;
+uniform vec3 uProbePositions[MAX_PROBES];
+uniform float uProbeRadii[MAX_PROBES];
+uniform vec3 uProbeCoefficients[MAX_PROBES * SH_COEFFICIENT_COUNT];
 
 uniform int uFogEnabled;
 uniform vec3 uFogColour;
@@ -111,6 +117,46 @@ float shadowVisibility(LightData light, vec3 normal, vec3 lightDir) {
     return visibility / 9.0;
 }
 
+float shBasis(int coefficient, vec3 direction) {
+    if (coefficient == 0) return 0.282095;
+    if (coefficient == 1) return 0.488603 * direction.y;
+    if (coefficient == 2) return 0.488603 * direction.z;
+    if (coefficient == 3) return 0.488603 * direction.x;
+    if (coefficient == 4) return 1.092548 * direction.x * direction.y;
+    if (coefficient == 5) return 1.092548 * direction.y * direction.z;
+    if (coefficient == 6) return 0.315392 * (3.0 * direction.z * direction.z - 1.0);
+    if (coefficient == 7) return 1.092548 * direction.x * direction.z;
+    return 0.546274 * (direction.x * direction.x - direction.y * direction.y);
+}
+
+vec3 probeIrradiance(int probeIndex, vec3 normal) {
+    vec3 irradiance = vec3(0.0);
+    for (int coefficient = 0; coefficient < SH_COEFFICIENT_COUNT; coefficient++) {
+        irradiance += uProbeCoefficients[probeIndex * SH_COEFFICIENT_COUNT + coefficient]
+                * shBasis(coefficient, normal);
+    }
+    return max(irradiance, vec3(0.0));
+}
+
+vec3 blendedIrradiance(vec3 normal, vec3 worldPosition, vec3 globalIrradiance) {
+    float totalWeight = 0.0;
+    for (int i = 0; i < uProbeCount; i++) {
+        float distanceToProbe = length(worldPosition - uProbePositions[i]);
+        float influence = clamp(1.0 - distanceToProbe / uProbeRadii[i], 0.0, 1.0);
+        totalWeight += influence * influence;
+    }
+    float probeScale = totalWeight > 1.0 ? 1.0 / totalWeight : 1.0;
+    float globalWeight = totalWeight > 1.0 ? 0.0 : 1.0 - totalWeight;
+    vec3 irradiance = globalIrradiance * globalWeight;
+    for (int i = 0; i < uProbeCount; i++) {
+        float distanceToProbe = length(worldPosition - uProbePositions[i]);
+        float influence = clamp(1.0 - distanceToProbe / uProbeRadii[i], 0.0, 1.0);
+        float weight = influence * influence * probeScale;
+        irradiance += probeIrradiance(i, normal) * weight;
+    }
+    return irradiance;
+}
+
 vec3 directLight(LightData light, vec3 normal, vec3 viewDir,
                  vec3 albedo, float metallic, float roughness, vec3 f0) {
     vec3 lightDir;
@@ -174,6 +220,7 @@ void main() {
     vec2 irradianceUv = vec2(atan(normal.z, normal.x) / (2.0 * PI) + 0.5,
             clamp(asin(clamp(normal.y, -1.0, 1.0)) / PI + 0.5, 0.001, 0.999));
     vec3 irradiance = texture(uIrradianceMap, irradianceUv).rgb;
+    irradiance = blendedIrradiance(normal, vWorldPosition, irradiance);
     colour += kd * albedo * irradiance;
 
     if (uFogEnabled == 1) {

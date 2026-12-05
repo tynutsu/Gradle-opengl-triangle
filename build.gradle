@@ -101,3 +101,18 @@ testLayer('testUnit', 'unit', 'Runs the unit layer: pure logic, no GL context, <
 testLayer('testIntegration', 'integration', 'Runs the integration layer: real classes together, headless GL via TestGlContext.')
 testLayer('testSmoke', 'smoke', 'Runs the smoke layer: the app starts, draws frames, exits cleanly.')
 testLayer('testVisual', 'visual', 'Runs the visual layer: rendered pixels vs the golden PNGs, at 16:9, 4:3 and 1:1.')
+
+tasks.register('bakeIrradiance', JavaExec) {
+    group = 'application'
+    description = 'Bakes scene irradiance probes into a separate scene file.'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'applicationMain.IrradianceBakeMain'
+    doFirst {
+        if (!project.hasProperty('scene') || !project.hasProperty('output')) {
+            throw new GradleException(
+                    'Specify -Pscene=<input-scene.scene.json> and -Poutput=<output-scene.scene.json>')
+        }
+        args project.property('scene').toString(), project.property('output').toString()
+    }
+}

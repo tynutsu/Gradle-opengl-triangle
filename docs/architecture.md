@@ -51,12 +51,13 @@ logs the run with the profiler averages. The renderer draws the
 scene through its main camera with PBR materials (metallic-
 roughness, Cook-Torrance GGX), sRGB-correct textures, scene-driven
 directional/point/spot lights, directional and spot shadows,
-exponential height fog, a procedural sky, irradiance and BRDF
-lookup lighting, frustum culling, and sorted opaque/transparent
-passes. Prefiltered specular environment maps remain deferred to
-Phase 13. The full pipeline is documented in `docs/rendering.md`,
+exponential height fog, a procedural sky, global and spatial
+diffuse irradiance, BRDF lookup lighting, frustum culling, and
+sorted opaque/transparent passes. Prefiltered specular environment
+maps remain deferred to Phase 13. The full pipeline is documented in `docs/rendering.md`,
 the material format in `docs/materials.md`, and the scene format
-(including `Camera`, `Light` and fog) in `docs/scene-format.md`.
+(including `Camera`, `Light`, `IrradianceProbe` and fog) in
+`docs/scene-format.md`.
 The reference scene is `assets/scenes/reference-pbr.scene.json`.
 The legacy white triangle still exists — `Renderer` with
 `#version 150 core` shaders, now named `triangle-legacy` — kept

@@ -9,8 +9,10 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -94,6 +96,22 @@ public class SceneSerializerTest {
         assertEquals(new Vec3(2, 2, 2),
                 loaded.getComponent(loaded.getEntity(3), Transform.class).scale());
         Path out = temp.resolve("three-triangles.scene.json");
+        serializer.save(loaded, out);
+        assertEquals(Files.readString(shipped), Files.readString(out));
+    }
+
+    @Test
+    void shippedSpatialProbeSceneIsBakedAndCanonical() throws Exception {
+        Path shipped = Paths.get("assets", "scenes", "spatial-probes.scene.json");
+        SceneSerializer serializer = new SceneSerializer();
+        Scene loaded = serializer.load(shipped);
+        assertEquals(8, loaded.entityCount());
+        assertEquals(3, loaded.entitiesWith(IrradianceProbe.class).size());
+        for (Entity entity : loaded.entitiesWith(IrradianceProbe.class)) {
+            assertTrue(loaded.getComponent(entity, IrradianceProbe.class).isBaked(),
+                    "the runnable example must contain baked probe coefficients");
+        }
+        Path out = temp.resolve("spatial-probes.scene.json");
         serializer.save(loaded, out);
         assertEquals(Files.readString(shipped), Files.readString(out));
     }
@@ -208,6 +226,63 @@ public class SceneSerializerTest {
         JsonNode savedUnknown = MAPPER.readTree(saved).get("entities").get(0)
                 .get("components").get("Experimental");
         assertEquals(unknown, savedUnknown, "Unknown components must re-save verbatim");
+    }
+
+    @Test
+    void irradianceProbePlacementAndBakedCoefficientsRoundTrip() throws Exception {
+        Scene scene = new Scene("Probe Round Trip");
+        Entity probeEntity = scene.createEntity("Probe");
+        scene.addComponent(probeEntity, new Transform(new Vec3(1, 2, 3), Vec3.ZERO, Vec3.ONE));
+        float[] coefficients = new float[IrradianceProbe.DATA_SIZE];
+        for (int i = 0; i < coefficients.length; i++) {
+            coefficients[i] = (i - 8) * 0.125f;
+        }
+        IrradianceProbe probe = new IrradianceProbe(4.5f, coefficients);
+        scene.addComponent(probeEntity, probe);
+
+        SceneSerializer serializer = new SceneSerializer();
+        Scene loaded = serializer.fromJson(serializer.toJson(scene));
+        IrradianceProbe restored = loaded.getComponent(loaded.getEntity(1), IrradianceProbe.class);
+        assertEquals(probe, restored);
+        assertTrue(Arrays.equals(coefficients, restored.coefficients()));
+        assertEquals(serializer.toJson(scene), serializer.toJson(loaded));
+    }
+
+    @Test
+    void unbakedProbeCanBeAuthoredButRequiresTransform() throws Exception {
+        Scene scene = new SceneSerializer().fromJson("""
+                {"format":"engine-scene","formatVersion":1,"name":"Unbaked","entities":[
+                  {"id":1,"name":"Probe","components":{
+                    "Transform":{"position":[0,0,0]},
+                    "IrradianceProbe":{"influenceRadius":2.5}
+                  }}
+                ]}
+                """);
+        IrradianceProbe probe = scene.getComponent(scene.getEntity(1), IrradianceProbe.class);
+        assertFalse(probe.isBaked());
+        assertTrue(new SceneSerializer().toJson(scene).contains("\"influenceRadius\""));
+
+        SceneLoadException error = assertThrows(SceneLoadException.class, () ->
+                new SceneSerializer().fromJson("""
+                        {"format":"engine-scene","formatVersion":1,"name":"Invalid","entities":[
+                          {"id":1,"name":"Probe","components":{"IrradianceProbe":{}}}
+                        ]}
+                        """));
+        assertTrue(error.getMessage().contains("requires a Transform"), error.getMessage());
+    }
+
+    @Test
+    void invalidProbeCoefficientCountIsRejected() {
+        SceneLoadException error = assertThrows(SceneLoadException.class, () ->
+                new SceneSerializer().fromJson("""
+                        {"format":"engine-scene","formatVersion":1,"name":"Invalid","entities":[
+                          {"id":1,"name":"Probe","components":{
+                            "Transform":{},
+                            "IrradianceProbe":{"coefficients":[1,2]}
+                          }}
+                        ]}
+                        """));
+        assertTrue(error.getMessage().contains("27 numbers"), error.getMessage());
     }
 
     @Test
