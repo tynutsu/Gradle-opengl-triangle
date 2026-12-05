@@ -71,6 +71,15 @@ public interface RenderBackend {
         }
     }
 
+    /** A depth-only framebuffer and its attached depth texture. */
+    record ShadowMap(int framebuffer, int texture, int size) {
+        public ShadowMap {
+            if (framebuffer <= 0 || texture <= 0 || size <= 0) {
+                throw new IllegalArgumentException("Shadow map handles and size must be positive");
+            }
+        }
+    }
+
     /** Mesh data as the caller sees it; {@code indices} null means a non-indexed draw. */
     record MeshData(float[] positions, float[] normals, float[] uvs, int[] indices) {
         public MeshData {
@@ -158,6 +167,9 @@ public interface RenderBackend {
      */
     void setMat4(int program, String name, float[] columnMajorMatrix);
 
+    /** Uploads a 3x3 column-major matrix to a {@code mat3} uniform. */
+    void setMat3(int program, String name, float[] columnMajorMatrix);
+
     /**
      * Uploads an {@code int} uniform (sampler bindings, flags).
      * A uniform the program does not declare is silently ignored.
@@ -215,6 +227,24 @@ public interface RenderBackend {
      * relied on as a default).
      */
     void setFramebufferSrgb(boolean enabled);
+
+    /** Enables or disables back-face culling; front faces remain counter-clockwise. */
+    void setCullFace(boolean enabled);
+
+    /** Enables or disables polygon offset for depth-only shadow rendering. */
+    void setPolygonOffset(boolean enabled, float factor, float units);
+
+    /** Creates a depth-component shadow texture and framebuffer of the requested size. */
+    ShadowMap createShadowMap(int size);
+
+    /** Binds a shadow framebuffer, sets its viewport and clears its depth buffer. */
+    void beginShadowMap(ShadowMap shadowMap);
+
+    /** Restores the default framebuffer after a shadow pass. */
+    void endShadowMap();
+
+    /** Deletes both GPU objects owned by the shadow map. */
+    void deleteShadowMap(ShadowMap shadowMap);
 
     /**
      * Uploads texture pixels (8-bit RGBA, row-major, top row first)

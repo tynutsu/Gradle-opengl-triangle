@@ -1,8 +1,9 @@
-# Rendering — Phase 2A
+# Rendering — Phase 2B
 
 The renderer (Chapter 03 §3.2–§3.4, §3.7), as implemented in
-Phase 2A (Issue 08). `renderEngine.PbrRenderer` draws a scene
-through its main camera with PBR materials. It is written
+Phases 2A–2B (Issues 08–09). `renderEngine.PbrRenderer` draws a scene
+through its main camera with PBR materials, scene lights, shadows,
+fog and a procedural sky. It is written
 against the `core.render.RenderBackend` interface only — it never
 touches GLFW or GL calls directly — so the same renderer drives
 the desktop backend and, later, the GLES backend (§3.1a, ADR
@@ -10,22 +11,25 @@ the desktop backend and, later, the GLES backend (§3.1a, ADR
 
 ## One frame, in order
 
-1. **Camera.** `scene.CameraSystem.resolve(scene, aspect)`
+1. **Camera and draw lists.** `scene.CameraSystem.resolve(scene, aspect)`
    finds the main camera (or the first camera, or the documented
    default camera when the scene has none). The aspect ratio
    comes from the framebuffer size, never the window size — on a
-   high-DPI display the two differ.
-2. **Clear and state.** Colour and depth are cleared, depth
-   testing is enabled, and the sRGB framebuffer conversion is
-   enabled (`GL_FRAMEBUFFER_SRGB`).
-3. **Opaque pass.** Every visible entity whose material is
-   opaque, in scene order. Depth testing decides what is visible;
-   submission order does not matter.
-4. **Transparent pass.** Every visible entity whose material is
+   high-DPI display the two differ. Mesh bounds are tested against
+   the camera frustum; opaque items are sorted front-to-back.
+2. **Shadows.** Scene lights are validated against the light
+   budget and directional/spot shadow maps are rendered.
+3. **Clear and sky.** Colour and depth are cleared, sRGB
+   framebuffer conversion is enabled (`GL_FRAMEBUFFER_SRGB`),
+   then the procedural gradient sky and directional sun are drawn.
+4. **Opaque pass.** Visible opaque entities render with depth
+   testing and back-face culling.
+5. **Transparent pass.** Every visible entity whose material is
    transparent (alpha below 1), sorted back to front by squared
    distance from the camera, with blending on
    (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`) and depth writes off — so a
-   transparent surface never hides what is behind it.
+   transparent surface never hides what is behind it. Transparent
+   items are also frustum-culled.
 
 The program is compiled lazily on the first frame, from the
 shader bodies `src/main/resources/shaders/pbr.vert` /
@@ -108,24 +112,48 @@ renders a known sRGB grey through the whole pipeline — texture
 decode, BRDF lighting, framebuffer encode — and compares the
 pixel against the same maths computed in Java.
 
-## Lighting (Issue 08 scope)
+## Lighting, shadows and environment (Issue 09)
 
-One fixed directional light — a warm sun from above and slightly
-behind the camera — plus a dim ambient fill, so the PBR maths
-has something to light with. The direction, colour and intensity
-are constants on `PbrRenderer` (`LIGHT_DIRECTION`,
-`LIGHT_COLOUR`, `LIGHT_INTENSITY`), chosen to match the
-calibration scene. Real lights, shadows and image-based lighting
-are Issue 09; this renderer must not grow them. The normal
-matrix is the upper 3×3 of the model matrix, which is exact for
-the uniform scales the reference scenes use; non-uniformly
-scaled meshes get slightly wrong normals until the
-inverse-transpose normal matrix uniform arrives (Issue 09).
+`Light` is an entity component with directional, point and spot
+types. Its linear-RGB colour, intensity, range and cone angles are
+scene data; direction follows the entity transform's local −Z axis,
+and position comes from its world transform. Point/spot attenuation
+uses a smooth range fade and shaped `1 / (1 + distance²)` falloff.
+Scenes support at most 16 lights, one shadowed directional light
+and four shadowed spot lights. Point-light shadows are explicitly
+unsupported in Phase 2. Invalid light values, unsupported point
+shadows and over-budget scenes fail scene loading.
+
+Directional shadow projections fit the active camera frustum and
+snap their XY centre to shadow texels. Spot lights use perspective
+shadow maps. Both use depth maps, 3×3 PCF, polygon offset and a
+normal bias. The renderer currently gathers opaque geometry as
+shadow casters; transparent materials do not cast shadows.
+
+The optional top-level scene `fog` object configures exponential
+height fog (`density`, `heightFalloff`, `baseHeight` and linear-RGB
+`colour`). The sky is a fullscreen procedural gradient with a sun
+disc driven by the first directional light.
+
+Image-based lighting uses a CPU-generated cosine-convolved
+irradiance lookup and a split-sum GGX BRDF LUT. The specular
+environment is currently an analytic roughness blur of the
+procedural gradient, not a prefiltered environment map;
+prefiltered specular is deferred to Phase 13. The inverse-transpose
+normal matrix handles non-uniform model scaling. Opaque meshes are
+frustum-culled and sorted front-to-back; transparent meshes are
+sorted back-to-front.
+
+The shadow maps, sky and lookup textures are owned by
+`renderEngine.SceneLighting`. Desktop OpenGL implements these
+operations; GLES still reports unsupported rendering operations
+until its backend implementation phase.
 
 ## Profiler (Chapter 17 §17.2a)
 
 `renderEngine.FrameProfiler` records each frame's time and each
-named system's time within it (`opaque`, `transparent`), keeping
+named system's time within it (`shadows`, `sky`, `opaque`,
+`transparent`), keeping
 the last 60 frames (one second at 60 fps) and reporting the
 rolling average. Deliberately minimal: no CI gating, no GPU
 timers — those arrive with the profiler UI (Issue 17). Main logs
@@ -138,7 +166,8 @@ frame-time graph's data; `averages()` is the per-system table.
 renderer is verified against: a checkerboard ground plane, five
 spheres with metallic 0 → 1 at roughness 0.5, a red plastic
 cube, a steel cylinder, an emissive lantern orb, and a
-transparent glass pane in front of the middle sphere. The
+transparent glass pane in front of the middle sphere. It has a
+point light at the lantern and a shadowed directional sun. The
 visual test (`ReferenceSceneVisualTest`) renders it at 16:9,
 4:3 and 1:1, checks points (sky, ground, centre sphere, red
 cube, lantern, glass blend) and compares against golden images
@@ -148,8 +177,8 @@ cube, lantern, glass blend) and compares against golden images
 
 The Phase 0–1 `Renderer` (white triangle, `#version 150 core`,
 shaders `triangle-legacy.vert` / `triangle-legacy.frag`) is kept
-only for its golden visual test, and is deleted with the legacy
-triangle when the PBR renderer covers every scene (Issue 09).
+only for its golden visual test; its removal is tracked separately
+from the Phase 2B lighting work.
 `Main` no longer uses it: the window and GL context come from
 the `DesktopGlBackend` (OpenGL 3.3 core), and rendering is
 `PbrRenderer`. `RenderManager` remains for the legacy path.

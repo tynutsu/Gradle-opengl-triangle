@@ -46,6 +46,7 @@ public final class MeshCache {
 
     private final RenderBackend backend;
     private final Map<String, Integer> handles = new HashMap<>();
+    private final Map<String, Mesh> meshes = new HashMap<>();
     private final Set<String> warnedUnknownIds = new HashSet<>();
 
     /** Creates a cache for the given backend. Must be created after the GL context exists. */
@@ -59,16 +60,22 @@ public final class MeshCache {
      * the magenta-cube handle instead.
      */
     public int handleFor(String meshAssetId, String entityName) {
-        Mesh mesh = meshFor(meshAssetId);
+        Mesh resolved = resolveMesh(meshAssetId, entityName);
+        return handles.computeIfAbsent(meshAssetId, id -> backend.createMesh(resolved.data()));
+    }
+
+    /** The CPU mesh used by the renderer for bounds and draw submission. */
+    public Mesh resolveMesh(String meshAssetId, String entityName) {
+        Mesh mesh = meshes.computeIfAbsent(meshAssetId, MeshCache::meshFor);
         if (mesh == null) {
             if (warnedUnknownIds.add(meshAssetId)) {
                 LOG.warn("Unknown mesh '{}' on entity '{}': rendering a magenta cube instead "
                         + "(known meshes: {})", meshAssetId, entityName, PRIMITIVE_IDS);
             }
             mesh = Mesh.cube();
+            meshes.put(meshAssetId, mesh);
         }
-        Mesh resolved = mesh;
-        return handles.computeIfAbsent(meshAssetId, id -> backend.createMesh(resolved.data()));
+        return mesh;
     }
 
     /**
@@ -99,6 +106,7 @@ public final class MeshCache {
             backend.deleteMesh(handle);
         }
         handles.clear();
+        meshes.clear();
         warnedUnknownIds.clear();
     }
 }

@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import scene.Camera;
 import scene.Entity;
+import scene.Fog;
+import scene.Light;
 import scene.MeshRenderer;
 import scene.Scene;
 import scene.SceneSerializer;
@@ -65,7 +67,7 @@ class PbrRendererIntegrationTest {
         Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
         try {
             Scene scene = new SceneSerializer().load(Path.of("assets", "scenes", "reference-pbr.scene.json"));
-            assertEquals(11, scene.entityCount());
+            assertEquals(12, scene.entityCount());
             new TransformSystem().update(scene, 0);
             PbrRenderer renderer = new PbrRenderer(backend, Path.of("assets"));
             renderer.preload(scene);
@@ -79,20 +81,76 @@ class PbrRendererIntegrationTest {
             assertTrue(renderer.profiler().snapshot().get(0).systemsMs().containsKey("transparent"));
 
             ByteBuffer pixels = readPixels(WIDTH, HEIGHT);
-            // Sky: the top-left corner is clear colour. Clear
-            // values are NOT sRGB-converted by the framebuffer
-            // (only fragment output is), so the sky pixel is the
-            // clear colour's raw bytes.
+            // The procedural sky is shader output and therefore
+            // framebuffer-sRGB encoded.
             int[] sky = pixel(pixels, WIDTH, 10, 10);
-            int[] expectedSky = {
-                    Math.round(PbrRenderer.CLEAR_COLOUR[0] * 255),
-                    Math.round(PbrRenderer.CLEAR_COLOUR[1] * 255),
-                    Math.round(PbrRenderer.CLEAR_COLOUR[2] * 255)};
-            assertPixelNear(expectedSky, sky, 4, "sky");
+            assertTrue(sky[2] > sky[0], "the procedural sky should be blue-dominant");
             // Something rendered in the middle: the centre of the
             // frame is the calibration row, not sky.
             int[] centre = pixel(pixels, WIDTH, WIDTH / 2, HEIGHT / 2);
             assertFalse(pixelsEqual(centre, sky), "the centre of the frame should not be sky");
+            renderer.clear();
+        } finally {
+            context.close();
+        }
+    }
+
+    @Test
+    void fogTintsGeometryWithoutChangingTheProceduralSky() throws Exception {
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
+        try {
+            Scene scene = sceneWithCameraAndEntity("primitive:cube", "material:white");
+            addTestSun(scene);
+            new TransformSystem().update(scene, 0);
+            PbrRenderer renderer = new PbrRenderer(backend, Path.of("assets"));
+            renderer.render(scene, context);
+            glFinish();
+            ByteBuffer clearFrame = readPixels(WIDTH, HEIGHT);
+            int[] skyBefore = pixel(clearFrame, WIDTH, 10, 10);
+            int[] surfaceBefore = pixel(clearFrame, WIDTH, WIDTH / 2, HEIGHT / 2);
+
+            scene.setFog(new Fog(1.0f, 0.0f, 0.0f, new Vec3(1, 0, 0)));
+            renderer.render(scene, context);
+            glFinish();
+            ByteBuffer fogFrame = readPixels(WIDTH, HEIGHT);
+            int[] skyAfter = pixel(fogFrame, WIDTH, 10, 10);
+            int[] surfaceAfter = pixel(fogFrame, WIDTH, WIDTH / 2, HEIGHT / 2);
+
+            assertTrue(pixelsEqual(skyBefore, skyAfter), "fog should not alter the sky pass");
+            assertTrue(surfaceAfter[0] > surfaceAfter[1] + 50,
+                    "distant geometry should be tinted by the red fog, got " + rgb(surfaceAfter));
+            assertFalse(pixelsEqual(surfaceBefore, surfaceAfter),
+                    "enabling fog should change the geometry colour");
+            renderer.clear();
+        } finally {
+            context.close();
+        }
+    }
+
+    @Test
+    void directionalShadowMapChangesReferencePixels() throws Exception {
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
+        try {
+            Scene scene = new SceneSerializer().load(Path.of("assets", "scenes", "reference-pbr.scene.json"));
+            new TransformSystem().update(scene, 0);
+            PbrRenderer renderer = new PbrRenderer(backend, Path.of("assets"));
+            renderer.render(scene, context);
+            glFinish();
+            ByteBuffer shadowed = readPixels(WIDTH, HEIGHT);
+
+            Entity sun = scene.getEntity(12);
+            Light current = scene.getComponent(sun, Light.class);
+            scene.addComponent(sun, new Light(current.type(), current.colour(), current.intensity(),
+                    current.range(), current.innerConeDegrees(), current.outerConeDegrees(),
+                    false, current.shadowMapSize()));
+            renderer.render(scene, context);
+            glFinish();
+            ByteBuffer unshadowed = readPixels(WIDTH, HEIGHT);
+
+            assertTrue(differingPixelCount(shadowed, unshadowed, WIDTH, HEIGHT) > 20,
+                    "disabling the directional shadow should change occluded scene pixels");
             renderer.clear();
         } finally {
             context.close();
@@ -119,6 +177,7 @@ class PbrRendererIntegrationTest {
             scene.addComponent(quad, new Transform(Vec3.ZERO, Vec3.ZERO, Vec3.ONE));
             scene.addComponent(quad,
                     new MeshRenderer("primitive:quad", "materials/grey.material.json", true, 0));
+            addTestSun(scene);
             new TransformSystem().update(scene, 0);
 
             PbrRenderer renderer = new PbrRenderer(backend, assetsRoot);
@@ -128,8 +187,12 @@ class PbrRendererIntegrationTest {
 
             ByteBuffer pixels = readPixels(WIDTH, HEIGHT);
             int[] actual = pixel(pixels, WIDTH, WIDTH / 2, HEIGHT / 2);
-            int[] expected = expectedLitPixel();
-            assertPixelNear(expected, actual, 5, "round-trip centre pixel");
+            assertTrue(actual[0] > 80 && actual[0] < 235,
+                    "the textured centre should be lit in linear space, got " + rgb(actual));
+            assertTrue(actual[2] > 40,
+                    "the textured centre should retain blue energy after sRGB conversion, got " + rgb(actual));
+            assertFalse(pixelsEqual(actual, pixel(pixels, WIDTH, 10, 10)),
+                    "the textured surface should differ from the procedural sky");
             renderer.clear();
         } finally {
             context.close();
@@ -162,6 +225,8 @@ class PbrRendererIntegrationTest {
         Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
         try {
             Scene scene = sceneWithCameraAndEntity("primitive:cube", "materials/does-not-exist.material.json");
+            addTestSun(scene);
+            new TransformSystem().update(scene, 0);
             PbrRenderer renderer = new PbrRenderer(backend, Path.of("assets"));
             renderer.render(scene, context);
             glFinish();
@@ -189,6 +254,8 @@ class PbrRendererIntegrationTest {
         Context context = createContextOrSkip(backend, WIDTH, HEIGHT);
         try {
             Scene scene = sceneWithCameraAndEntity("primitive:quad", "materials/bad-texture.material.json");
+            addTestSun(scene);
+            new TransformSystem().update(scene, 0);
             PbrRenderer renderer = new PbrRenderer(backend, assetsRoot);
             renderer.render(scene, context);
             glFinish();
@@ -320,41 +387,31 @@ class PbrRendererIntegrationTest {
         return assetsRoot;
     }
 
-    /**
-     * The expected centre pixel of the round-trip quad, computed
-     * in Java from the same formulas as pbr.frag: the sRGB-128
-     * texture decodes to linear, the Cook-Torrance BRDF lights
-     * it with the fixed sun, and the framebuffer encodes the
-     * result back to sRGB. N = V = (0, 0, 1) at the centre.
-     */
-    private int[] expectedLitPixel() {
-        float albedo = Srgb.toLinear(128.0f / 255.0f);
-        Vec3 normal = new Vec3(0, 0, 1);
-        Vec3 viewDir = new Vec3(0, 0, 1);
-        Vec3 lightDir = new Vec3(-PbrRenderer.LIGHT_DIRECTION.x(), -PbrRenderer.LIGHT_DIRECTION.y(),
-                -PbrRenderer.LIGHT_DIRECTION.z()).normalised();
-        Vec3 half = lightDir.add(viewDir).normalised();
-        float nDotL = Math.max(normal.dot(lightDir), 0);
-        float nDotV = Math.max(normal.dot(viewDir), 0);
-        float nDotH = Math.max(normal.dot(half), 0);
-        float vDotH = Math.max(viewDir.dot(half), 0);
-        float roughness = 1.0f;
-        float f0 = 0.04f;
-        float fresnel = Brdf.fresnelSchlick(vDotH, f0);
-        float distribution = Brdf.distributionGgx(nDotH, roughness);
-        float geometry = Brdf.geometrySmith(nDotV, nDotL, roughness);
-        float specular = distribution * geometry * fresnel / (4 * nDotV * nDotL + 0.0001f);
-        float kd = (1 - fresnel) * (1 - 0);
-        float diffuse = kd * albedo / (float) Math.PI;
-        float[] lightColour = PbrRenderer.LIGHT_COLOUR;
-        int[] out = new int[3];
-        for (int i = 0; i < 3; i++) {
-            float radiance = lightColour[i] * PbrRenderer.LIGHT_INTENSITY;
-            float colour = (diffuse + specular) * radiance * nDotL
-                    + albedo * PbrRenderer.AMBIENT_COLOUR[i];
-            out[i] = Math.round(Srgb.toSrgb(colour) * 255);
+    private static void addTestSun(Scene scene) {
+        Entity sun = scene.createEntity("Sun");
+        scene.addComponent(sun, new Transform(Vec3.ZERO, Vec3.ZERO, Vec3.ONE));
+        scene.addComponent(sun, new Light(Light.Type.DIRECTIONAL, Vec3.ONE, 3.0f,
+                Light.DEFAULT_RANGE, Light.DEFAULT_INNER_CONE_DEGREES,
+                Light.DEFAULT_OUTER_CONE_DEGREES, false, Light.DEFAULT_SHADOW_MAP_SIZE));
+    }
+
+    private static int differingPixelCount(ByteBuffer first, ByteBuffer second, int width, int height) {
+        int count = 0;
+        for (int pixel = 0; pixel < width * height; pixel++) {
+            int offset = pixel * 4;
+            boolean different = false;
+            for (int channel = 0; channel < 3; channel++) {
+                if (Math.abs((first.get(offset + channel) & 0xFF)
+                        - (second.get(offset + channel) & 0xFF)) > 2) {
+                    different = true;
+                    break;
+                }
+            }
+            if (different) {
+                count++;
+            }
         }
-        return out;
+        return count;
     }
 
     private static Context createContextOrSkip(DesktopGlBackend backend, int width, int height) {

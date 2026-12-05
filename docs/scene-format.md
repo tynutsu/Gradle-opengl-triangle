@@ -1,7 +1,7 @@
 # Scene format — `.scene.json`
 
-The scene format (Chapter 02 §2.4), as implemented in Phase 1
-(Issue 06). One scene is one file, `<name>.scene.json`, JSON
+The scene format (Chapter 02 §2.4), as implemented in Phases 1–2B
+(Issues 06, 08 and 09). One scene is one file, `<name>.scene.json`, JSON
 (the Phase 0 library, Jackson — ADR 0002), UTF-8.
 
 ## Header
@@ -44,7 +44,7 @@ accepted.
 - The name lives on the entity, not in `components`: a `Name`
   entry inside `components` is ignored with a WARN.
 
-## Components (Phase 1, plus `Camera` in Phase 2A)
+## Components
 
 | Component | Fields | Defaults |
 |---|---|---|
@@ -52,6 +52,7 @@ accepted.
 | `MeshRenderer` | `mesh` (asset id, required), `material` (asset id), `visible` (boolean), `layer` (integer) | material `"material:white"`, visible `true`, layer `0` |
 | `Parent` | `parentId` (integer, required) | — |
 | `Camera` | `projection` (`"perspective"` or `"orthographic"`), `fovDegrees` (number), `orthoHalfHeight` (number, metres), `near` (number, metres, > 0), `far` (number, metres), `isMain` (boolean) | projection `"perspective"`, `fovDegrees` 60, `orthoHalfHeight` 5, `near` 0.1, `far` 100, `isMain` `false` |
+| `Light` | `type` (`"DIRECTIONAL"`, `"POINT"` or `"SPOT"`, required), `colour` (linear RGB), `intensity`, `range`, `innerConeDegrees`, `outerConeDegrees`, `castShadow`, `shadowMapSize` | colour `[1,1,1]`, intensity 1, range 10, cones 25°/40°, no shadow, map size 1024 |
 
 A camera looks down its entity's local −Z axis, right-handed,
 Y-up — the same convention as `Transform` rotation. The
@@ -76,6 +77,14 @@ holds only the projection.
   visible height in metres); the visible width is
   `2 * orthoHalfHeight * aspect`. An isometric view is an
   orthographic camera at a fixed angle.
+- Light direction comes from the entity's transformed local −Z
+  axis; point/spot position comes from its world transform.
+  `range` and cone settings affect point/spot lights. Shadow map
+  sizes must be powers of two from 64 through 4096. Point lights
+  cannot cast shadows in Phase 2.
+- A scene may have at most 16 lights, one shadowed directional
+  light and four shadowed spot lights. Exceeding any budget is a
+  load error.
 - The `MeshRenderer` mesh ids understood today are the built-in
   primitives — `primitive:triangle`, `primitive:quad`,
   `primitive:cube`, `primitive:plane`, `primitive:sphere`,
@@ -93,6 +102,20 @@ load error (see ADR 0004 for the plan disagreement behind this).
 dangling parent is a load error naming the entity, and a parent
 cycle is a load error too. A child’s world matrix is its local
 `T * R * S` composed with the parent’s world matrix.
+
+## Scene-level fog
+
+The optional top-level `fog` object configures exponential height
+fog. Colours are linear RGB; omitted values use these defaults:
+
+```json
+"fog": {
+  "density": 0.02,
+  "heightFalloff": 0.1,
+  "baseHeight": 0,
+  "colour": [0.5, 0.6, 0.7]
+}
+```
 
 ## Rules
 
@@ -124,11 +147,12 @@ cycle is a load error too. A child’s world matrix is its local
 - `assets/scenes/three-triangles.scene.json` — triangles at
   (-0.6, 0, 0) scale 1, (0, 0, 0) scale 0.5, (0.6, 0, 0) scale
   2. Load it with `./gradlew run --args="assets/scenes/three-triangles.scene.json"`.
-- `assets/scenes/reference-pbr.scene.json` — the Phase 2A
+- `assets/scenes/reference-pbr.scene.json` — the Phase 2B
   reference scene (Chapter 03 §3.8): a checkerboard ground plane,
   five calibration spheres with metallic 0, 0.25, 0.5, 0.75 and 1
   at roughness 0.5, a red plastic cube, a steel cylinder, an
   emissive lantern orb, and a transparent glass pane in front of
-  the middle sphere. The main camera sits at (0, 1.6, 5). Load it
+  the middle sphere, with a point lantern light and shadowed
+  directional sun. The main camera sits at (0, 1.6, 5). Load it
   with `./gradlew run --args="assets/scenes/reference-pbr.scene.json"`.
   It is also the visual test's scene (`ReferenceSceneVisualTest`).

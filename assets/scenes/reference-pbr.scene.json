@@ -152,6 +152,16 @@
     "id" : 10,
     "name" : "Lantern",
     "components" : {
+      "Light" : {
+        "type" : "POINT",
+        "colour" : [ 1.000000, 0.450000, 0.200000 ],
+        "intensity" : 4.000000,
+        "range" : 6.000000,
+        "innerConeDegrees" : 25.000000,
+        "outerConeDegrees" : 40.000000,
+        "castShadow" : false,
+        "shadowMapSize" : 1024
+      },
       "MeshRenderer" : {
         "mesh" : "primitive:sphere",
         "material" : "materials/lantern.material.json",
@@ -178,6 +188,26 @@
         "position" : [ 0.000000, 1.200000, 1.500000 ],
         "rotation" : [ 0.000000, 0.000000, 0.000000 ],
         "scale" : [ 1.500000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 12,
+    "name" : "Sun",
+    "components" : {
+      "Light" : {
+        "type" : "DIRECTIONAL",
+        "colour" : [ 1.000000, 0.960000, 0.880000 ],
+        "intensity" : 3.000000,
+        "range" : 10.000000,
+        "innerConeDegrees" : 25.000000,
+        "outerConeDegrees" : 40.000000,
+        "castShadow" : true,
+        "shadowMapSize" : 1024
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.000000, 0.000000 ],
+        "rotation" : [ -50.000000, 35.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
       }
     }
   } ]

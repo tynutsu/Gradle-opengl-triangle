@@ -49,7 +49,7 @@ public class SceneSerializerTest {
         Entity b = loaded.getEntity(2);
         assertEquals(new Parent(1), loaded.getComponent(b, Parent.class));
         assertEquals("{\"custom\":[1,2]}",
-                loaded.unknownComponents(b).get("Light").toString());
+                loaded.unknownComponents(b).get("Experimental").toString());
         assertEquals("{\"grid\":true}", loaded.editorBlock().toString());
     }
 
@@ -197,17 +197,17 @@ public class SceneSerializerTest {
                 {"format": "engine-scene", "formatVersion": 1, "name": "X", "entities": [
                   {"id": 1, "name": "Lantern", "components": {
                     "Transform": {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
-                    "Light": {"type": "POINT", "colour": [1, 0.8, 0.6], "intensity": 2.5}
+                    "Experimental": {"custom": [1, 0.8, 0.6], "intensity": 2.5}
                   }}
                 ]}
                 """);
-        JsonNode light = scene.unknownComponents(scene.getEntity(1)).get("Light");
-        assertEquals("POINT", light.get("type").asText());
-        assertEquals(2.5, light.get("intensity").asDouble(), 1e-9);
+        JsonNode unknown = scene.unknownComponents(scene.getEntity(1)).get("Experimental");
+        assertEquals(1, unknown.get("custom").get(0).asInt());
+        assertEquals(2.5, unknown.get("intensity").asDouble(), 1e-9);
         String saved = new SceneSerializer().toJson(scene);
-        JsonNode savedLight = MAPPER.readTree(saved).get("entities").get(0)
-                .get("components").get("Light");
-        assertEquals(light, savedLight, "Unknown components must re-save verbatim");
+        JsonNode savedUnknown = MAPPER.readTree(saved).get("entities").get(0)
+                .get("components").get("Experimental");
+        assertEquals(unknown, savedUnknown, "Unknown components must re-save verbatim");
     }
 
     @Test
@@ -266,7 +266,7 @@ public class SceneSerializerTest {
         Entity b = scene.createEntity("Triangle_B");
         scene.addComponent(b, new Transform(new Vec3(0.6f, 0, 0), Vec3.ZERO, Vec3.ONE));
         scene.addComponent(b, new Parent(1));
-        scene.addUnknownComponent(b, "Light", MAPPER.readTree("{\"custom\": [1, 2]}"));
+        scene.addUnknownComponent(b, "Experimental", MAPPER.readTree("{\"custom\": [1, 2]}"));
         scene.setEditorBlock(MAPPER.readTree("{\"grid\": true}"));
         return scene;
     }

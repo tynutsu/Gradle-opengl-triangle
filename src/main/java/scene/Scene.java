@@ -36,6 +36,7 @@ public final class Scene {
     private final Map<String, Entity> byName = new HashMap<>();
     private final Map<Entity, Map<String, JsonNode>> unknownComponents = new HashMap<>();
     private JsonNode editorBlock;
+    private Fog fog;
     private long nextId = 1;
 
     public Scene(String name) {
@@ -137,6 +138,7 @@ public final class Scene {
         unknownComponents.clear();
         byName.clear();
         editorBlock = null;
+        fog = null;
         nextId = 1;
     }
 
@@ -269,6 +271,16 @@ public final class Scene {
     /** The top-level {@code "editor"} block, or null if the scene has none. */
     public JsonNode editorBlock() {
         return editorBlock;
+    }
+
+    /** Scene-level exponential height fog, or null when fog is disabled. */
+    public Fog fog() {
+        return fog;
+    }
+
+    /** Sets scene-level fog; null disables it. */
+    public void setFog(Fog fog) {
+        this.fog = fog;
     }
 
     private void requireKnown(Entity entity) {
