@@ -175,6 +175,7 @@ public final class SceneSerializer {
             }
         }
         validateParents(parsed);
+        validateCameras(parsed);
 
         Scene scene = new Scene(sceneName);
         scene.setEditorBlock(rootObject.get("editor"));
@@ -185,6 +186,9 @@ public final class SceneSerializer {
             }
             if (parsedEntity.meshRenderer != null) {
                 scene.addComponent(entity, parsedEntity.meshRenderer);
+            }
+            if (parsedEntity.camera != null) {
+                scene.addComponent(entity, parsedEntity.camera);
             }
             if (parsedEntity.parent != null) {
                 scene.addComponent(entity, parsedEntity.parent);
@@ -220,6 +224,10 @@ public final class SceneSerializer {
             MeshRenderer meshRenderer = scene.getComponent(entity, MeshRenderer.class);
             if (meshRenderer != null) {
                 components.put("MeshRenderer", meshRendererNode(meshRenderer));
+            }
+            Camera camera = scene.getComponent(entity, Camera.class);
+            if (camera != null) {
+                components.put("Camera", cameraNode(camera));
             }
             Parent parent = scene.getComponent(entity, Parent.class);
             if (parent != null) {
@@ -278,15 +286,17 @@ public final class SceneSerializer {
         private final String name;
         private final Transform transform;
         private final MeshRenderer meshRenderer;
+        private final Camera camera;
         private final Parent parent;
         private final Map<String, JsonNode> unknownComponents;
 
         private ParsedEntity(long id, String name, Transform transform, MeshRenderer meshRenderer,
-                             Parent parent, Map<String, JsonNode> unknownComponents) {
+                             Camera camera, Parent parent, Map<String, JsonNode> unknownComponents) {
             this.id = id;
             this.name = name;
             this.transform = transform;
             this.meshRenderer = meshRenderer;
+            this.camera = camera;
             this.parent = parent;
             this.unknownComponents = unknownComponents;
         }
@@ -322,6 +332,7 @@ public final class SceneSerializer {
 
         Transform transform = null;
         MeshRenderer meshRenderer = null;
+        Camera camera = null;
         Parent parent = null;
         Map<String, JsonNode> unknownComponents = new LinkedHashMap<>();
         JsonNode componentsNode = node.get("components");
@@ -337,6 +348,7 @@ public final class SceneSerializer {
                 switch (type) {
                     case "Transform" -> transform = parseTransform(data, name, id);
                     case "MeshRenderer" -> meshRenderer = parseMeshRenderer(data, name, id);
+                    case "Camera" -> camera = parseCamera(data, name, id);
                     case "Parent" -> parent = parseParent(data, name, id);
                     case "Name" -> {
                         // The name lives on the entity itself ("name"
@@ -353,7 +365,7 @@ public final class SceneSerializer {
                 }
             }
         }
-        return new ParsedEntity(id, name, transform, meshRenderer, parent, unknownComponents);
+        return new ParsedEntity(id, name, transform, meshRenderer, camera, parent, unknownComponents);
     }
 
     private Transform parseTransform(JsonNode data, String entityName, long entityId) throws SceneLoadException {
@@ -390,6 +402,62 @@ public final class SceneSerializer {
         boolean visible = booleanField(data, "visible", true, entityName, entityId, "MeshRenderer");
         int layer = intField(data, "layer", 0, entityName, entityId, "MeshRenderer");
         return new MeshRenderer(meshNode.asText(), material, visible, layer);
+    }
+
+    /**
+     * Parses a Camera component (Chapter 03 §3.2.1). A non-positive
+     * near plane is clamped to the default with a WARN — the
+     * projection matrix is undefined at near &le; 0, and a scene
+     * that fails to load over one number is worse than a scene
+     * that loads with a warned-about default. The same applies to
+     * a far plane not greater than near.
+     */
+    private Camera parseCamera(JsonNode data, String entityName, long entityId) throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"Camera\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "Camera",
+                Set.of("projection", "fovDegrees", "orthoHalfHeight", "near", "far", "isMain"));
+        String projectionText = stringField(data, "projection", "perspective", entityName, entityId, "Camera");
+        Camera.Projection projection = switch (projectionText.toLowerCase(Locale.ROOT)) {
+            case "perspective" -> Camera.Projection.PERSPECTIVE;
+            case "orthographic" -> Camera.Projection.ORTHOGRAPHIC;
+            default -> throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): Camera \"projection\" must be \"perspective\" or \"orthographic\", found: "
+                    + projectionText, null);
+        };
+        float fovDegrees = floatField(data, "fovDegrees", Camera.DEFAULT_FOV_DEGREES, entityName, entityId, "Camera");
+        float orthoHalfHeight = floatField(data, "orthoHalfHeight", Camera.DEFAULT_ORTHO_HALF_HEIGHT,
+                entityName, entityId, "Camera");
+        float near = floatField(data, "near", Camera.DEFAULT_NEAR, entityName, entityId, "Camera");
+        if (near <= 0) {
+            LOGGER.warn("Entity '{}' (id {}): Camera \"near\" must be > 0, clamping {} to {}",
+                    entityName, entityId, near, Camera.DEFAULT_NEAR);
+            near = Camera.DEFAULT_NEAR;
+        }
+        float far = floatField(data, "far", Camera.DEFAULT_FAR, entityName, entityId, "Camera");
+        if (far <= near) {
+            LOGGER.warn("Entity '{}' (id {}): Camera \"far\" must be > near ({}), clamping {} to {}",
+                    entityName, entityId, near, far, Camera.DEFAULT_FAR);
+            far = Camera.DEFAULT_FAR;
+        }
+        boolean isMain = booleanField(data, "isMain", false, entityName, entityId, "Camera");
+        return new Camera(projection, fovDegrees, orthoHalfHeight, near, far, isMain);
+    }
+
+    /** Two main cameras is a load-time error: the loader cannot guess which view the author meant. */
+    private void validateCameras(List<ParsedEntity> parsed) throws SceneLoadException {
+        List<String> mains = new ArrayList<>();
+        for (ParsedEntity entity : parsed) {
+            if (entity.camera != null && entity.camera.isMain()) {
+                mains.add("'" + entity.name + "' (id " + entity.id + ")");
+            }
+        }
+        if (mains.size() > 1) {
+            throw new SceneLoadException("Scene has " + mains.size()
+                    + " main cameras (" + String.join(", ", mains) + "); at most one camera may be main", null);
+        }
     }
 
     private Parent parseParent(JsonNode data, String entityName, long entityId) throws SceneLoadException {
@@ -503,6 +571,20 @@ public final class SceneSerializer {
         return value.intValue();
     }
 
+    private float floatField(JsonNode data, String field, float fallback,
+                             String entityName, long entityId, String component) {
+        JsonNode value = data.get(field);
+        if (value == null || value.isNull()) {
+            return fallback;
+        }
+        if (!value.isNumber()) {
+            LOGGER.warn("Entity '{}' (id {}): {} \"{}\" should be a number, using default {}",
+                    entityName, entityId, component, field, fallback);
+            return fallback;
+        }
+        return value.floatValue();
+    }
+
     private void warnUnknownFields(JsonNode data, String entityName, long entityId,
                                    String component, Set<String> known) {
         for (Iterator<String> it = data.fieldNames(); it.hasNext(); ) {
@@ -528,6 +610,18 @@ public final class SceneSerializer {
         node.put("material", meshRenderer.materialAssetId());
         node.put("visible", meshRenderer.visible());
         node.put("layer", meshRenderer.layer());
+        return node;
+    }
+
+    private ObjectNode cameraNode(Camera camera) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("projection", camera.projection() == Camera.Projection.PERSPECTIVE
+                ? "perspective" : "orthographic");
+        node.put("fovDegrees", camera.fovDegrees());
+        node.put("orthoHalfHeight", camera.orthoHalfHeight());
+        node.put("near", camera.near());
+        node.put("far", camera.far());
+        node.put("isMain", camera.isMain());
         return node;
     }
 

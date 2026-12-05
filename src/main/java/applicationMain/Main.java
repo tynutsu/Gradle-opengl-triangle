@@ -1,36 +1,27 @@
 package applicationMain;
 
 import assets.AssetDatabase;
+import assets.AssetRecord;
 import assets.HotReloadService;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import core.Config;
+import core.render.DesktopGlBackend;
+import core.render.RenderBackend;
 import loader.GpuResourceTracker;
 import org.lwjgl.Version;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import renderEngine.Model;
-import renderEngine.PrimitiveMeshes;
-import scene.Entity;
-import scene.MeshRenderer;
+import renderEngine.FrameProfiler;
+import renderEngine.PbrRenderer;
 import scene.Scene;
 import scene.SceneLoadException;
 import scene.SceneSerializer;
 import scene.SystemScheduler;
-import scene.Transform;
 import scene.TransformSystem;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
-
-import static loader.Loader.cleanMemory;
-import static renderEngine.RenderManager.closeDisplay;
-import static renderEngine.RenderManager.createDisplay;
-import static renderEngine.RenderManager.isCloseRequested;
-import static renderEngine.RenderManager.updateDisplay;
-import static renderEngine.Renderer.cleanUp;
-import static renderEngine.Renderer.clearScreen;
-import static renderEngine.Renderer.draw;
 
 /**
  * Created by tynut on 10/09/2016.
@@ -50,7 +41,7 @@ import static renderEngine.Renderer.draw;
  * {@code args[0]}), runs it through a {@link SystemScheduler}
  * (transform system first, so world matrices are current before
  * rendering), and draws every visible entity that carries a
- * {@link Transform} and a {@link MeshRenderer}. The loop is the
+ * {@link Transform} and a {@link scene.MeshRenderer}. The loop is the
  * plan's: read input → scheduler.update(scene, dt) → render(scene)
  * (Chapter 02 §2.3.4).</p>
  *
@@ -59,11 +50,27 @@ import static renderEngine.Renderer.draw;
  * scanning when it is missing) and starts hot reload when
  * {@code engine.hotReload} is on. A texture edited on disk while
  * the game runs is re-imported and swapped in without a restart;
- * a failed re-import keeps the previous version running. There
- * is no texture on screen yet — the renderer still draws
- * primitives — so hot reload currently swaps the imported data
- * and logs the change; the GPU swap lands with texture upload
- * in Phase 2.</p>
+ * a failed re-import keeps the previous version running.</p>
+ *
+ * <p>Phase 2A (Issue 08): Main no longer draws through the legacy
+ * {@code Renderer}. The window and GL context come from the
+ * {@link DesktopGlBackend} — an OpenGL 3.3 core context, which
+ * the PBR shaders need — and rendering is
+ * {@link PbrRenderer#render(Scene, RenderBackend.Context)}:
+ * camera, primitives, PBR materials, sRGB textures. The legacy
+ * renderer still exists for its tests; Main does not use it.
+ * Before the first frame, Main pre-loads every mesh, material
+ * and texture the scene uses, so a typo in a scene file is
+ * reported once at load time instead of once per frame. Hot
+ * reload now reaches the GPU: a changed texture is re-uploaded
+ * and a changed material re-read on the next frame.</p>
+ *
+ * <p>The backend currently always enables vsync
+ * ({@code glfwSwapInterval(1)} in
+ * {@link DesktopGlBackend#createContext}); the configured
+ * {@code engine.vsync} value is logged but not yet honoured.
+ * A vsync toggle on the backend context is a small follow-up,
+ * not part of Issue 08.</p>
  */
 public class Main {
 
@@ -71,6 +78,28 @@ public class Main {
 
     /** The scene loaded when no path is given on the command line. */
     static final Path DEFAULT_SCENE = Paths.get("assets", "scenes", "triangle.scene.json");
+
+    /** The assets root: the directory that holds {@code materials/} and {@code textures/}. */
+    static final Path ASSETS_ROOT = Paths.get("assets");
+
+    /** True once the window exists and until it is closed — the SmokeTest polls this. */
+    private static volatile boolean displayCreated;
+
+    /** The backend context, so {@link #requestClose()} can close the window from another thread. */
+    private static volatile RenderBackend.Context context;
+
+    /** True once the window exists (i.e. the context was created and not yet closed). */
+    public static boolean isDisplayCreated() {
+        return displayCreated;
+    }
+
+    /** Asks the main loop to exit at the next frame check. A no-op before a window exists. */
+    public static void requestClose() {
+        RenderBackend.Context current = context;
+        if (current != null) {
+            current.requestClose();
+        }
+    }
 
     public static void main(String[] args) {
         Config config = Config.loadDefault();
@@ -84,8 +113,12 @@ public class Main {
 
         HotReloadService hotReload = startHotReload(config);
 
-        long startedAtMillis = System.currentTimeMillis();
-        createDisplay(config);
+        DesktopGlBackend backend = new DesktopGlBackend();
+        RenderBackend.Context currentContext = backend.createContext(
+                config.windowWidth(), config.windowHeight(), config.windowTitle(), true);
+        context = currentContext;
+        displayCreated = true;
+        LOGGER.info("OpenGL version: {}", currentContext.versionString());
 
         Path scenePath = args.length > 0 ? Paths.get(args[0]) : DEFAULT_SCENE;
         final Scene scene;
@@ -96,30 +129,39 @@ public class Main {
         }
         LOGGER.info("Loaded scene '{}' ({} entities) from {}", scene.name(), scene.entityCount(), scenePath);
 
+        PbrRenderer renderer = new PbrRenderer(backend, ASSETS_ROOT);
+        wireHotReload(hotReload, renderer);
+        renderer.preload(scene);
+
         SystemScheduler scheduler = new SystemScheduler();
         scheduler.add(new TransformSystem(), 0);
 
+        long startedAtMillis = System.currentTimeMillis();
         long frames = 0;
         long lastFrameNanos = System.nanoTime();
-        while (!isCloseRequested()) {
+        while (!currentContext.shouldClose()) {
             long nowNanos = System.nanoTime();
             float deltaTimeSeconds = (nowNanos - lastFrameNanos) / 1_000_000_000.0f;
             lastFrameNanos = nowNanos;
             scheduler.update(scene, deltaTimeSeconds);
-            clearScreen();
-            renderScene(scene);
-            updateDisplay();
+            renderer.render(scene, currentContext);
+            currentContext.swapBuffers();
             frames++;
         }
 
-        cleanMemory();
-        PrimitiveMeshes.clear();
-        cleanUp();
-        closeDisplay();
+        renderer.clear();
+        currentContext.close();
+        context = null;
+        displayCreated = false;
         hotReload.stop();
 
         long elapsedMillis = System.currentTimeMillis() - startedAtMillis;
-        LOGGER.info("Shutdown: {} frames rendered in {} ms", frames, elapsedMillis);
+        FrameProfiler.Averages averages = renderer.profiler().averages();
+        LOGGER.info("Shutdown: {} frames rendered in {} ms (mean frame {:.2f} ms, mean opaque {:.2f} ms, "
+                        + "mean transparent {:.2f} ms)",
+                frames, elapsedMillis, averages.frameMs(),
+                averages.systemsMs().getOrDefault("opaque", 0.0),
+                averages.systemsMs().getOrDefault("transparent", 0.0));
         GpuResourceTracker.reportLeaks();
     }
 
@@ -130,7 +172,7 @@ public class Main {
      * corrupt database must never stop the game from launching.
      */
     private static HotReloadService startHotReload(Config config) {
-        AssetDatabase database = new AssetDatabase(Paths.get("assets"));
+        AssetDatabase database = new AssetDatabase(ASSETS_ROOT);
         HotReloadService service = new HotReloadService(database, config.hotReload());
         try {
             service.start();
@@ -143,20 +185,47 @@ public class Main {
         return service;
     }
 
-    /** Draws every visible entity with a Transform and a MeshRenderer, in id order. */
-    private static void renderScene(Scene scene) {
-        for (Entity entity : scene.entitiesWith(Transform.class, MeshRenderer.class)) {
-            MeshRenderer meshRenderer = scene.getComponent(entity, MeshRenderer.class);
-            if (!meshRenderer.visible()) {
-                continue;
+    /**
+     * Wires hot reload into the renderer (Chapter 13 §13.4,
+     * extended to materials and textures in Issue 08). The
+     * listener runs on the watcher thread, so it only touches
+     * the renderer's caches — the GPU calls happen on the
+     * render thread, on the next frame, when the renderer
+     * re-reads the invalidated entry. A changed material file
+     * is re-read; a changed texture file is re-uploaded; a
+     * deleted file drops its cached copy, so the next frame
+     * renders the magenta fallback instead of a deleted asset.
+     */
+    private static void wireHotReload(HotReloadService hotReload, PbrRenderer renderer) {
+        hotReload.addListener(new HotReloadService.Listener() {
+            @Override
+            public void onAssetReloaded(String assetId, AssetRecord record) {
+                if (assetId.endsWith(".material.json")) {
+                    renderer.materials().reload(assetId);
+                } else if (isTextureId(assetId)) {
+                    renderer.invalidateTexture(assetId);
+                }
             }
-            Model model = PrimitiveMeshes.modelFor(meshRenderer.meshAssetId());
-            if (model == null) {
-                continue;
+
+            @Override
+            public void onAssetRemoved(String assetId) {
+                if (assetId.endsWith(".material.json")) {
+                    renderer.materials().invalidate(assetId);
+                } else if (isTextureId(assetId)) {
+                    renderer.invalidateTexture(assetId);
+                }
             }
-            Transform transform = scene.getComponent(entity, Transform.class);
-            draw(model, transform.worldMatrix().toArray());
-        }
+
+            @Override
+            public void onReloadFailed(String assetId, String error) {
+                LOGGER.warn("Hot reload of '{}' failed ({}); keeping the previous version", assetId, error);
+            }
+
+            private boolean isTextureId(String assetId) {
+                String lower = assetId.toLowerCase(java.util.Locale.ROOT);
+                return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg");
+            }
+        });
     }
 
     /**

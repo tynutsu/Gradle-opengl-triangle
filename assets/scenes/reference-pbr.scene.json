@@ -1,0 +1,184 @@
+{
+  "format" : "engine-scene",
+  "formatVersion" : 1,
+  "name" : "Reference PBR",
+  "entities" : [ {
+    "id" : 1,
+    "name" : "Main Camera",
+    "components" : {
+      "Camera" : {
+        "projection" : "perspective",
+        "fovDegrees" : 60.000000,
+        "orthoHalfHeight" : 5.000000,
+        "near" : 0.100000,
+        "far" : 100.000000,
+        "isMain" : true
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.600000, 5.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 2,
+    "name" : "Ground",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:plane",
+        "material" : "materials/checker-ground.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 12.000000, 1.000000, 12.000000 ]
+      }
+    }
+  }, {
+    "id" : 3,
+    "name" : "Calib Sphere 0",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/calib-0.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ -2.000000, 0.500000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.900000, 0.900000, 0.900000 ]
+      }
+    }
+  }, {
+    "id" : 4,
+    "name" : "Calib Sphere 1",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/calib-1.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ -1.000000, 0.500000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.900000, 0.900000, 0.900000 ]
+      }
+    }
+  }, {
+    "id" : 5,
+    "name" : "Calib Sphere 2",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/calib-2.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.500000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.900000, 0.900000, 0.900000 ]
+      }
+    }
+  }, {
+    "id" : 6,
+    "name" : "Calib Sphere 3",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/calib-3.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 1.000000, 0.500000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.900000, 0.900000, 0.900000 ]
+      }
+    }
+  }, {
+    "id" : 7,
+    "name" : "Calib Sphere 4",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/calib-4.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 2.000000, 0.500000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.900000, 0.900000, 0.900000 ]
+      }
+    }
+  }, {
+    "id" : 8,
+    "name" : "Red Cube",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:cube",
+        "material" : "materials/red-plastic.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ -2.200000, 0.500000, -1.500000 ],
+        "rotation" : [ 0.000000, 30.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 9,
+    "name" : "Steel Cylinder",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:cylinder",
+        "material" : "materials/steel.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 2.200000, 0.500000, -1.500000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 10,
+    "name" : "Lantern",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/lantern.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 2.000000, -3.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.700000, 0.700000, 0.700000 ]
+      }
+    }
+  }, {
+    "id" : 11,
+    "name" : "Glass Pane",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:quad",
+        "material" : "materials/glass.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.200000, 1.500000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.500000, 1.000000, 1.000000 ]
+      }
+    }
+  } ]
+}

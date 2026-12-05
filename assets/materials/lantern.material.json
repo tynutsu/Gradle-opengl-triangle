@@ -1,0 +1,18 @@
+{
+  "format": "material",
+  "formatVersion": 1,
+  "name": "lantern",
+  "albedo": [
+    1.0,
+    0.85,
+    0.4
+  ],
+  "metallic": 0.0,
+  "roughness": 0.6,
+  "emissive": [
+    1.0,
+    0.75,
+    0.25
+  ],
+  "emissiveIntensity": 1.5
+}

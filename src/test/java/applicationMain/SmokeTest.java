@@ -2,7 +2,6 @@ package applicationMain;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import renderEngine.RenderManager;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,7 +35,7 @@ public class SmokeTest {
         app.start();
 
         long deadline = System.currentTimeMillis() + 15_000;
-        while (!RenderManager.isDisplayCreated() && System.currentTimeMillis() < deadline) {
+        while (!Main.isDisplayCreated() && System.currentTimeMillis() < deadline) {
             // Fail fast with the real error: without this, a Main that
             // dies on its first line (e.g. the SLF4J substitute-factory
             // race in Main.applyLogLevel, fixed in Issue 06) only shows
@@ -47,11 +46,11 @@ public class SmokeTest {
             Thread.sleep(100);
         }
         assertNull(failure.get(), "Main should not throw an uncaught exception");
-        assertTrue(RenderManager.isDisplayCreated(),
+        assertTrue(Main.isDisplayCreated(),
                 "Main should create a window within 15 s");
         // Let it draw a few frames before asking it to close.
         Thread.sleep(1_000);
-        RenderManager.requestClose();
+        Main.requestClose();
 
         app.join(15_000);
         assertFalse(app.isAlive(), "Main should exit after the window is asked to close");
