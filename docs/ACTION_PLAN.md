@@ -631,6 +631,7 @@ If an item is not listed, it is out of scope.
 - [x] Implement fog, procedural sky + sun disc
 - [x] Implement the irradiance-only diffuse IBL fallback; prefiltered specular and its BRDF LUT are deferred to Phase 13
 - [x] Implement frustum culling and front-to-back opaque sorting
+- [x] Add the dedicated sphere, thin-pole and rotating-object shadow-review fixture and visual captures
 
 ### Acceptance Criteria
 
@@ -663,7 +664,7 @@ Blocked by: Issue 08. Blocks: Issue 10, Issue 28, Issue 40, Issue 50.
 ### Test / Verification Steps
 
 1. `./gradlew test --tests '*Light*'` — passes
-2. Render the reference scene for shadows and sky; verify fog with the integration scene, and record the remaining dedicated shadow-artifact review separately
+2. Run `./gradlew testVisual --tests renderEngine.ShadowArtifactsVisualTest`; review the captures and `shadow-review-diff.png` in `build/test-screenshots/` for acne, peter-panning and shimmer, and record human sign-off
 3. Load an over-budget scene through `SceneSerializer` — named load error, not a silent cut (editor reporting arrives with Phase 3)
 
 ---

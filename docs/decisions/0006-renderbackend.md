@@ -23,7 +23,8 @@ not asserted in prose.
   context, swap, close), shader compilation (`compileShader`,
   `linkProgram`), texture upload (`uploadTexture`, sRGB vs linear
   in the `TextureSpec`), and draw submission (`createMesh`,
-  `drawMesh`, `clear`). Handles are plain `int` native ids, so
+  `drawMesh`, `clear`). Texture upload preserves the active unit's
+  existing 2D binding. Handles are plain `int` native ids, so
   the Chapter 01 resource tracker can enumerate them (ADR 0010).
 - **Dialect** `core.render.GlslDialect`: the version line and the
   header lines live here and nowhere else. Desktop:

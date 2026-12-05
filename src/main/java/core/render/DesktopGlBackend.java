@@ -55,6 +55,7 @@ import static org.lwjgl.opengl.GL11.GL_RGBA8;
 import static org.lwjgl.opengl.GL11.GL_SRC_ALPHA;
 import static org.lwjgl.opengl.GL21.GL_SRGB8_ALPHA8;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_MAG_FILTER;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER;
 import static org.lwjgl.opengl.GL11.GL_TRIANGLES;
@@ -455,26 +456,30 @@ public class DesktopGlBackend implements RenderBackend {
                     + expected + " bytes (RGBA8) for " + spec.width() + "x" + spec.height()
                     + ", got " + pixels.remaining());
         }
+        int previousBinding = glGetInteger(GL_TEXTURE_BINDING_2D);
         int texture = glGenTextures();
         GpuResourceTracker.register("texture", texture);
-        glBindTexture(GL_TEXTURE_2D, texture);
-        int internalFormat = spec.srgb() ? GL_SRGB8_ALPHA8 : GL_RGBA8;
-        glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, spec.width(), spec.height(),
-                0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        // Mipmaps so a texture viewed at an angle or from far away
-        // does not shimmer (Chapter 03 §3.7). The anisotropy is
-        // capped at 8x — a higher value costs fill rate for a gain
-        // the reference scenes do not need.
-        glGenerateMipmap(GL_TEXTURE_2D);
-        if (GL.getCapabilities().GL_EXT_texture_filter_anisotropic) {
-            float max = glGetFloat(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
-            glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8.0f, max));
+        try {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            int internalFormat = spec.srgb() ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+            glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, spec.width(), spec.height(),
+                    0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            // Mipmaps so a texture viewed at an angle or from far away
+            // does not shimmer (Chapter 03 §3.7). The anisotropy is
+            // capped at 8x — a higher value costs fill rate for a gain
+            // the reference scenes do not need.
+            glGenerateMipmap(GL_TEXTURE_2D);
+            if (GL.getCapabilities().GL_EXT_texture_filter_anisotropic) {
+                float max = glGetFloat(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8.0f, max));
+            }
+        } finally {
+            glBindTexture(GL_TEXTURE_2D, previousBinding);
         }
-        glBindTexture(GL_TEXTURE_2D, 0);
         return texture;
     }
 
