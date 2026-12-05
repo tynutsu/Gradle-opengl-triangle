@@ -14,6 +14,14 @@ import static org.lwjgl.opengl.GL30.glBindVertexArray;
 
 /**
  * Created by tynut on 12/09/2016.
+ *
+ * <p>Legacy renderer: the minimal white-triangle program from
+ * Phase 0–1. Issue 08 replaced it in Main with
+ * {@link PbrRenderer} — this class is kept only for the golden
+ * visual test, which renders exactly what it always did, and
+ * is deleted with the legacy triangle when the PBR renderer
+ * covers every scene (Issue 09). Do not extend it: new
+ * rendering goes through {@link PbrRenderer}.</p>
  */
 public class Renderer {
 
@@ -36,9 +44,9 @@ public class Renderer {
     // layout(location = 0) - that needs GLSL 330. The "position"
     // attribute is instead bound to location POSITIONS (0) in code,
     // via glBindAttribLocation before linking (see ShaderProgram).
-    private static final String TRIANGLE_SHADER = "triangle";
-    private static final String VERTEX_SHADER_PATH = "/shaders/triangle.vert";
-    private static final String FRAGMENT_SHADER_PATH = "/shaders/triangle.frag";
+    private static final String TRIANGLE_SHADER = "triangle-legacy";
+    private static final String VERTEX_SHADER_PATH = "/shaders/triangle-legacy.vert";
+    private static final String FRAGMENT_SHADER_PATH = "/shaders/triangle-legacy.frag";
 
     public static void clearScreen() {
         glClearColor(RED, GREEN, BLUE, ALPHA);

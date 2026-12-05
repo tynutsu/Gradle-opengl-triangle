@@ -1,0 +1,12 @@
+{
+  "format": "material",
+  "formatVersion": 1,
+  "name": "steel",
+  "albedo": [
+    0.56,
+    0.57,
+    0.58
+  ],
+  "metallic": 0.9,
+  "roughness": 0.35
+}

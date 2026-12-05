@@ -228,8 +228,8 @@ If an item is not listed, it is out of scope.
 ### Tasks / Checklist
 
 - [x] Draft `RenderBackend` in `core/render/` on a spike branch
-- [x] Compile one shader pair through both version paths (or document why one path cannot be tested yet) — runtime compilation is unavailable until backends exist; see ADR 0011
-- [x] Record the interface decision in `docs/decisions/` and Chapter 03 §3.1a
+- [x] Compile one shader pair through both version paths (or document why one path cannot be tested yet) — DesktopGL compiled and linked; GLES is source-verified, with real ES compilation deferred to Issue 36; see ADR 0006
+- [x] Record the interface decision in `docs/decisions/` and Chapter 03 §3.1a (ADR 0006)
 
 ### Acceptance Criteria
 

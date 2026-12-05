@@ -1,0 +1,12 @@
+{
+  "format": "material",
+  "formatVersion": 1,
+  "name": "red-plastic",
+  "albedo": [
+    0.8,
+    0.08,
+    0.08
+  ],
+  "metallic": 0.0,
+  "roughness": 0.3
+}

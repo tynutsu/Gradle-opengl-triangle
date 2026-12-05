@@ -117,6 +117,99 @@ public final class Mat4 {
         return new Mat4(c);
     }
 
+    /**
+     * View matrix from an eye position looking at a target, with
+     * {@code up} as the up direction (Chapter 03 §3.2.1). The
+     * camera looks down its local −Z axis, right-handed, Y-up —
+     * the same convention as {@link #rotationYXZ}.
+     */
+    public static Mat4 lookAt(Vec3 eye, Vec3 target, Vec3 up) {
+        Vec3 forward = target.subtract(eye).normalised();
+        Vec3 right = forward.cross(up).normalised();
+        Vec3 trueUp = right.cross(forward);
+        float[] m = new float[16];
+        m[0] = right.x();
+        m[1] = trueUp.x();
+        m[2] = -forward.x();
+        m[3] = 0;
+        m[4] = right.y();
+        m[5] = trueUp.y();
+        m[6] = -forward.y();
+        m[7] = 0;
+        m[8] = right.z();
+        m[9] = trueUp.z();
+        m[10] = -forward.z();
+        m[11] = 0;
+        m[12] = -right.dot(eye);
+        m[13] = -trueUp.dot(eye);
+        m[14] = forward.dot(eye);
+        m[15] = 1;
+        return new Mat4(m);
+    }
+
+    /**
+     * Perspective projection (Chapter 03 §3.2.1). {@code fovDegrees}
+     * is the vertical field of view in degrees, {@code aspect} is
+     * width / height, and {@code near} / {@code far} are the
+     * clipping distances in metres, both positive with
+     * {@code near < far}. The projection is right-handed with a
+     * −1..1 depth range, as OpenGL expects.
+     */
+    public static Mat4 perspective(float fovDegrees, float aspect, float near, float far) {
+        if (fovDegrees <= 0 || fovDegrees >= 180) {
+            throw new IllegalArgumentException("Field of view must be between 0 and 180 degrees, got " + fovDegrees);
+        }
+        if (aspect <= 0) {
+            throw new IllegalArgumentException("Aspect ratio must be positive, got " + aspect);
+        }
+        if (near <= 0 || far <= near) {
+            throw new IllegalArgumentException("Perspective near must be > 0 and < far, got near=" + near + " far=" + far);
+        }
+        float focal = (float) (1.0 / Math.tan(Math.toRadians(fovDegrees) / 2.0));
+        float[] m = new float[16];
+        m[0] = focal / aspect;
+        m[5] = focal;
+        m[10] = (far + near) / (near - far);
+        m[11] = -1;
+        m[14] = 2 * far * near / (near - far);
+        return new Mat4(m);
+    }
+
+    /**
+     * Orthographic projection (Chapter 03 §3.2.1): {@code halfHeight}
+     * is half the visible height in metres at the camera, so the
+     * visible width is {@code 2 * halfHeight * aspect}. Near and
+     * far are positive distances with {@code near < far}.
+     */
+    public static Mat4 orthographic(float halfHeight, float aspect, float near, float far) {
+        if (halfHeight <= 0) {
+            throw new IllegalArgumentException("Orthographic half-height must be positive, got " + halfHeight);
+        }
+        if (aspect <= 0) {
+            throw new IllegalArgumentException("Aspect ratio must be positive, got " + aspect);
+        }
+        if (near <= 0 || far <= near) {
+            throw new IllegalArgumentException("Orthographic near must be > 0 and < far, got near=" + near + " far=" + far);
+        }
+        float halfWidth = halfHeight * aspect;
+        float[] m = new float[16];
+        m[0] = 1 / halfWidth;
+        m[5] = 1 / halfHeight;
+        m[10] = -2 / (far - near);
+        m[14] = -(far + near) / (far - near);
+        m[15] = 1;
+        return new Mat4(m);
+    }
+
+    /** Transforms a direction (w = 0) by this matrix: no translation is applied. */
+    public Vec3 transformDirection(Vec3 direction) {
+        float[] m = values;
+        return new Vec3(
+                m[0] * direction.x() + m[4] * direction.y() + m[8] * direction.z(),
+                m[1] * direction.x() + m[5] * direction.y() + m[9] * direction.z(),
+                m[2] * direction.x() + m[6] * direction.y() + m[10] * direction.z());
+    }
+
     /** Transforms a point (w = 1) by this matrix. */
     public Vec3 transformPoint(Vec3 point) {
         float[] m = values;
