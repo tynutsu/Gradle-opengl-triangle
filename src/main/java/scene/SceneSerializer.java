@@ -154,11 +154,13 @@ public final class SceneSerializer {
         for (Iterator<String> it = rootObject.fieldNames(); it.hasNext(); ) {
             String field = it.next();
             if (!field.equals("format") && !field.equals("formatVersion") && !field.equals("name")
-                    && !field.equals("entities") && !field.equals("editor")) {
+                    && !field.equals("entities") && !field.equals("editor") && !field.equals("fog")) {
                 LOGGER.warn("Ignoring unknown top-level field '{}' in scene '{}'", field, sceneName);
             }
         }
 
+        Fog fog = rootObject.has("fog") && !rootObject.get("fog").isNull()
+                ? parseFog(rootObject.get("fog"), sceneName) : null;
         JsonNode entitiesNode = rootObject.get("entities");
         if (entitiesNode != null && !entitiesNode.isArray()) {
             throw new SceneLoadException("Scene \"entities\" must be an array", null);
@@ -176,9 +178,11 @@ public final class SceneSerializer {
         }
         validateParents(parsed);
         validateCameras(parsed);
+        validateLightBudget(parsed);
 
         Scene scene = new Scene(sceneName);
         scene.setEditorBlock(rootObject.get("editor"));
+        scene.setFog(fog);
         for (ParsedEntity parsedEntity : parsed) {
             Entity entity = scene.createEntityWithId(parsedEntity.id, parsedEntity.name);
             if (parsedEntity.transform != null) {
@@ -189,6 +193,9 @@ public final class SceneSerializer {
             }
             if (parsedEntity.camera != null) {
                 scene.addComponent(entity, parsedEntity.camera);
+            }
+            if (parsedEntity.light != null) {
+                scene.addComponent(entity, parsedEntity.light);
             }
             if (parsedEntity.parent != null) {
                 scene.addComponent(entity, parsedEntity.parent);
@@ -211,6 +218,9 @@ public final class SceneSerializer {
         root.put("format", FORMAT);
         root.put("formatVersion", SUPPORTED_FORMAT_VERSION);
         root.put("name", scene.name());
+        if (scene.fog() != null) {
+            root.set("fog", fogNode(scene.fog()));
+        }
         ArrayNode entities = root.putArray("entities");
         for (Entity entity : scene.entities()) {
             ObjectNode entityNode = entities.addObject();
@@ -228,6 +238,10 @@ public final class SceneSerializer {
             Camera camera = scene.getComponent(entity, Camera.class);
             if (camera != null) {
                 components.put("Camera", cameraNode(camera));
+            }
+            Light light = scene.getComponent(entity, Light.class);
+            if (light != null) {
+                components.put("Light", lightNode(light));
             }
             Parent parent = scene.getComponent(entity, Parent.class);
             if (parent != null) {
@@ -249,7 +263,7 @@ public final class SceneSerializer {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream();
              JsonGenerator generator = new FixedPrecisionGenerator(MAPPER.getFactory().createGenerator(out))) {
             generator.setPrettyPrinter(new DefaultPrettyPrinter()
-                    .withObjectIndenter(new DefaultIndenter("  ", DefaultIndenter.SYS_LF)));
+                    .withObjectIndenter(new DefaultIndenter("  ", "\n")));
             // Write through the mapper, not generator.writeTree():
             // the delegate's writeTree hands the whole tree to the
             // inner generator, bypassing the fixed-precision overrides
@@ -287,16 +301,18 @@ public final class SceneSerializer {
         private final Transform transform;
         private final MeshRenderer meshRenderer;
         private final Camera camera;
+        private final Light light;
         private final Parent parent;
         private final Map<String, JsonNode> unknownComponents;
 
         private ParsedEntity(long id, String name, Transform transform, MeshRenderer meshRenderer,
-                             Camera camera, Parent parent, Map<String, JsonNode> unknownComponents) {
+                             Camera camera, Light light, Parent parent, Map<String, JsonNode> unknownComponents) {
             this.id = id;
             this.name = name;
             this.transform = transform;
             this.meshRenderer = meshRenderer;
             this.camera = camera;
+            this.light = light;
             this.parent = parent;
             this.unknownComponents = unknownComponents;
         }
@@ -333,6 +349,7 @@ public final class SceneSerializer {
         Transform transform = null;
         MeshRenderer meshRenderer = null;
         Camera camera = null;
+        Light light = null;
         Parent parent = null;
         Map<String, JsonNode> unknownComponents = new LinkedHashMap<>();
         JsonNode componentsNode = node.get("components");
@@ -349,6 +366,7 @@ public final class SceneSerializer {
                     case "Transform" -> transform = parseTransform(data, name, id);
                     case "MeshRenderer" -> meshRenderer = parseMeshRenderer(data, name, id);
                     case "Camera" -> camera = parseCamera(data, name, id);
+                    case "Light" -> light = parseLight(data, name, id);
                     case "Parent" -> parent = parseParent(data, name, id);
                     case "Name" -> {
                         // The name lives on the entity itself ("name"
@@ -365,7 +383,71 @@ public final class SceneSerializer {
                 }
             }
         }
-        return new ParsedEntity(id, name, transform, meshRenderer, camera, parent, unknownComponents);
+        return new ParsedEntity(id, name, transform, meshRenderer, camera, light, parent, unknownComponents);
+    }
+
+    private Fog parseFog(JsonNode data, String sceneName) throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Scene '" + sceneName + "': \"fog\" must be an object", null);
+        }
+        for (Iterator<String> it = data.fieldNames(); it.hasNext(); ) {
+            String field = it.next();
+            if (!Set.of("density", "heightFalloff", "baseHeight", "colour").contains(field)) {
+                LOGGER.warn("Ignoring unknown field '{}' in fog settings for scene '{}'", field, sceneName);
+            }
+        }
+        float density = floatField(data, "density", 0.0f, sceneName, -1, "fog");
+        float heightFalloff = floatField(data, "heightFalloff", 0.1f, sceneName, -1, "fog");
+        float baseHeight = floatField(data, "baseHeight", 0.0f, sceneName, -1, "fog");
+        Vec3 colour = vec3Field(data, "colour", new Vec3(0.5f, 0.6f, 0.7f),
+                sceneName, -1, "fog");
+        try {
+            return new Fog(density, heightFalloff, baseHeight, colour);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Scene '" + sceneName + "': invalid fog settings: "
+                    + e.getMessage(), null);
+        }
+    }
+
+    private Light parseLight(JsonNode data, String entityName, long entityId) throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"Light\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "Light",
+                Set.of("type", "colour", "intensity", "range", "innerConeDegrees",
+                        "outerConeDegrees", "castShadow", "shadowMapSize"));
+        JsonNode typeNode = data.get("type");
+        if (typeNode == null || !typeNode.isTextual()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): Light needs a textual \"type\"", null);
+        }
+        Light.Type type;
+        try {
+            type = Light.Type.valueOf(typeNode.asText().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): unknown Light type '" + typeNode.asText()
+                    + "' (expected DIRECTIONAL, POINT or SPOT)", null);
+        }
+        Vec3 colour = vec3Field(data, "colour", Vec3.ONE, entityName, entityId, "Light");
+        float intensity = floatField(data, "intensity", Light.DEFAULT_INTENSITY,
+                entityName, entityId, "Light");
+        float range = floatField(data, "range", Light.DEFAULT_RANGE, entityName, entityId, "Light");
+        float innerCone = floatField(data, "innerConeDegrees", Light.DEFAULT_INNER_CONE_DEGREES,
+                entityName, entityId, "Light");
+        float outerCone = floatField(data, "outerConeDegrees", Light.DEFAULT_OUTER_CONE_DEGREES,
+                entityName, entityId, "Light");
+        boolean castShadow = booleanField(data, "castShadow", false, entityName, entityId, "Light");
+        int shadowMapSize = intField(data, "shadowMapSize", Light.DEFAULT_SHADOW_MAP_SIZE,
+                entityName, entityId, "Light");
+        try {
+            return new Light(type, colour, intensity, range, innerCone, outerCone,
+                    castShadow, shadowMapSize);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): invalid Light: " + e.getMessage(), null);
+        }
     }
 
     private Transform parseTransform(JsonNode data, String entityName, long entityId) throws SceneLoadException {
@@ -457,6 +539,20 @@ public final class SceneSerializer {
         if (mains.size() > 1) {
             throw new SceneLoadException("Scene has " + mains.size()
                     + " main cameras (" + String.join(", ", mains) + "); at most one camera may be main", null);
+        }
+    }
+
+    private void validateLightBudget(List<ParsedEntity> parsed) throws SceneLoadException {
+        List<LightBudget.Entry> lights = new ArrayList<>();
+        for (ParsedEntity entity : parsed) {
+            if (entity.light != null) {
+                lights.add(new LightBudget.Entry(entity.name, entity.id, entity.light));
+            }
+        }
+        try {
+            LightBudget.validate(lights);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException(e.getMessage(), null);
         }
     }
 
@@ -622,6 +718,28 @@ public final class SceneSerializer {
         node.put("near", camera.near());
         node.put("far", camera.far());
         node.put("isMain", camera.isMain());
+        return node;
+    }
+
+    private ObjectNode lightNode(Light light) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("type", light.type().name());
+        node.set("colour", vec3Node(light.colour()));
+        node.put("intensity", light.intensity());
+        node.put("range", light.range());
+        node.put("innerConeDegrees", light.innerConeDegrees());
+        node.put("outerConeDegrees", light.outerConeDegrees());
+        node.put("castShadow", light.castShadow());
+        node.put("shadowMapSize", light.shadowMapSize());
+        return node;
+    }
+
+    private ObjectNode fogNode(Fog fog) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("density", fog.density());
+        node.put("heightFalloff", fog.heightFalloff());
+        node.put("baseHeight", fog.baseHeight());
+        node.set("colour", vec3Node(fog.colour()));
         return node;
     }
 

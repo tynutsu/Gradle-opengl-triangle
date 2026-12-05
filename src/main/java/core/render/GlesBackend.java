@@ -91,6 +91,11 @@ public class GlesBackend implements RenderBackend {
     }
 
     @Override
+    public void setMat3(int program, String name, float[] columnMajorMatrix) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
     public void setInt(int program, String name, int value) {
         throw new UnsupportedOperationException(NOT_IMPLEMENTED);
     }
@@ -127,6 +132,36 @@ public class GlesBackend implements RenderBackend {
 
     @Override
     public void setFramebufferSrgb(boolean enabled) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setCullFace(boolean enabled) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void setPolygonOffset(boolean enabled, float factor, float units) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public ShadowMap createShadowMap(int size) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void beginShadowMap(ShadowMap shadowMap) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void endShadowMap() {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void deleteShadowMap(ShadowMap shadowMap) {
         throw new UnsupportedOperationException(NOT_IMPLEMENTED);
     }
 

@@ -499,14 +499,14 @@ If an item is not listed, it is out of scope.
 - [ ] 20 mixed files dropped into `assets/` appear in the Content Browser within 5 s
 - [ ] Editing a texture externally updates the viewport without a restart
 - [ ] Deleting the asset database rebuilds it and the scene still loads
-- [ ] All previous tests still pass
+- [x] All previous tests still pass
 
 ### Definition of Done
 
 - [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
 - [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [x] Docs updated (`docs/…` / ADR if a decision was taken); no changelog convention exists in this repository
+- [x] No regression: all previously-green tests still pass
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
@@ -625,16 +625,18 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement `Light` component and the enforced light budget
-- [ ] Implement directional + spot shadow mapping
-- [ ] Implement fog, procedural sky + sun disc
-- [ ] Implement split-sum IBL as sub-phase 2B-ii with its own acceptance test
+- [x] Implement `Light` component and the enforced light budget
+- [x] Implement directional + spot shadow mapping
+- [x] Implement fog, procedural sky + sun disc
+- [x] Implement split-sum IBL as sub-phase 2B-ii; reference-scene visual tests exercise the irradiance and BRDF LUT response
+- [x] Implement frustum culling and front-to-back opaque sorting
 
 ### Acceptance Criteria
 
-- [ ] Split-sum IBL (2B-ii): irradiance + BRDF LUT render the reference metals correctly (diagnostic vs the UE5 reference); prefiltered specular present, or its deferral to Phase 13 recorded
+- [x] Split-sum IBL (2B-ii): irradiance + BRDF LUT render the reference metals; prefiltered specular deferral to Phase 13 is recorded in `docs/rendering.md`
 - [ ] Shadow acne / peter-panning / shimmer checked on the dedicated test objects by human sign-off + diff image (no numeric threshold — qualitative, recorded)
-- [ ] Reference scene renders; fidelity numbers are first measured and recorded as diagnostics (no pass threshold until the first measurement, Chapter 20)
+- [x] Reference scene renders at 16:9, 4:3 and 1:1, with image goldens and expected-pixel checks
+- [ ] Fidelity numbers are first measured and recorded as diagnostics against the UE5 reference (no pass threshold until the first measurement, Chapter 20)
 - [ ] All previous tests still pass
 
 ### Definition of Done

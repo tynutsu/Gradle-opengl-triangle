@@ -16,8 +16,8 @@ caught in review, not a style preference.
 | `core` | Config, JSON loading, logging setup (via SLF4J) — the foundations every phase uses | Nothing engine-specific; only JDK + Jackson + SLF4J |
 | `core.render` | `RenderBackend` interface (context, shader compilation, texture upload, draw submission), `GlslDialect` (`#version 330 core` vs `#version 300 es` + precision lines), `DesktopGlBackend` (GLFW + OpenGL 3.3 core), `GlesBackend` (dialect-correct, GL calls unimplemented until Issue 36) | `core` (logging only) + JDK + LWJGL |
 | `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `scene`, `renderEngine`, `loader` |
-| `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`, `Camera`), `CameraSystem`, `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
-| `renderEngine` | `PbrRenderer` (camera, primitives, PBR materials, sRGB textures, transparency, profiler), `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`; legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not) |
+| `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `Parent`, `Camera`, `Light`), scene-level `Fog`, `CameraSystem`, `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
+| `renderEngine` | `PbrRenderer` (camera, primitives, PBR materials, sRGB textures, lights, shadows, fog, sky, IBL, culling, transparency, profiler), `SceneLighting`, `ShadowCamera`, `Frustum`, `IrradianceMap`, `BrdfLut`, `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`; legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not) |
 | `loader` | `Loader` (VAOs/VBOs), `GpuResourceTracker` | `core` |
 | `assets` | `AssetDatabase`, `AssetWatcher`, `HotReloadService`, importers (`TextureImporter`, `AudioImporter`), `AssetRecord`, `AssetId`, `AssetType` | `core` (logging only) + JDK + Jackson |
 | `constants` | `AttributeList` (vertex attribute indices) | `core` |
@@ -35,7 +35,7 @@ Packages not yet created — one per system, created in its phase:
 `audio`, `input`, `editor`, `physics`, `animation`,
 `scripting`, `ui`, `persistence`, `platform`.
 
-## What exists today (Phase 2A)
+## What exists today (Phase 2B)
 
 A PBR renderer, not just a triangle. `Main` loads the config,
 loads the asset database (`assets/.assetdb.json`, rebuilt by
@@ -49,11 +49,14 @@ buffers until the window is asked to close, then deletes the
 program, the meshes and the textures, closes the window, and
 logs the run with the profiler averages. The renderer draws the
 scene through its main camera with PBR materials (metallic-
-roughness, Cook-Torrance GGX), sRGB-correct textures, opaque
-then sorted transparency, and a fixed directional light; the
-full pipeline is documented in `docs/rendering.md` and decided
-in ADR 0007, the material format in `docs/materials.md`, the
-scene format (including `Camera`) in `docs/scene-format.md`.
+roughness, Cook-Torrance GGX), sRGB-correct textures, scene-driven
+directional/point/spot lights, directional and spot shadows,
+exponential height fog, a procedural sky, irradiance and BRDF
+lookup lighting, frustum culling, and sorted opaque/transparent
+passes. Prefiltered specular environment maps remain deferred to
+Phase 13. The full pipeline is documented in `docs/rendering.md`,
+the material format in `docs/materials.md`, and the scene format
+(including `Camera`, `Light` and fog) in `docs/scene-format.md`.
 The reference scene is `assets/scenes/reference-pbr.scene.json`.
 The legacy white triangle still exists — `Renderer` with
 `#version 150 core` shaders, now named `triangle-legacy` — kept
@@ -64,9 +67,10 @@ no scripting, no save system and no packaging.
 ## RenderBackend (spike Issue 03, ADR 0006)
 
 The renderer will be written against `core.render.RenderBackend`,
-not against LWJGL directly: context, shader compilation, texture
-upload and draw submission are the interface's four areas, and no
-code outside a backend implementation may call an OpenGL function.
+not against LWJGL directly: context, shader, texture, mesh, state
+and shadow-map operations are exposed through the interface, and
+no code outside a backend implementation may call an OpenGL
+function.
 Shader bodies are written once, in the shared subset of GLSL 330
 core and GLSL ES 3.00, with no `#version` line — the backend
 prepends its own header, and `GlslDialect.prepare()` rejects a
@@ -76,7 +80,7 @@ links through it on a 3.3 core context. `GlesBackend` is
 dialect-correct but its GL-calling methods throw until Issue 36
 implements them on a real Android device — the ES pair has not
 been compiled on a real ES compiler in this sandbox. The
-interface is now wired in by Issue 08: `PbrRenderer` calls GL
+interface is now wired in by Issues 08–09: `PbrRenderer` calls GL
 only through it. The legacy `Renderer`, `ShaderProgram` and
 `Loader` still call GL directly — they are the legacy triangle
 path, kept only for its golden test (ADR 0007).

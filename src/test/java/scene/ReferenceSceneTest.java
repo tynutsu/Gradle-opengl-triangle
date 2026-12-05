@@ -26,9 +26,12 @@ class ReferenceSceneTest {
     void referenceSceneLoadsWithCameraAndCalibrationRow() throws Exception {
         Scene scene = new SceneSerializer().load(SCENE_FILE);
         assertEquals("Reference PBR", scene.name());
-        assertEquals(11, scene.entityCount());
+        assertEquals(12, scene.entityCount());
         assertEquals(1, scene.entitiesWith(Camera.class).size());
         assertTrue(scene.getComponent(scene.getEntity(1), Camera.class).isMain());
+        assertEquals(Light.Type.POINT, scene.getComponent(scene.getEntity(10), Light.class).type());
+        assertEquals(Light.Type.DIRECTIONAL, scene.getComponent(scene.getEntity(12), Light.class).type());
+        assertTrue(scene.getComponent(scene.getEntity(12), Light.class).castShadow());
         // The calibration row: five spheres, metallic 0 -> 1.
         for (int i = 0; i < 5; i++) {
             assertTrue(scene.getComponent(scene.getEntity(3 + i), MeshRenderer.class)

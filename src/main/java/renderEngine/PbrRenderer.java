@@ -23,7 +23,7 @@ import scene.Transform;
 import scene.Vec3;
 
 /**
- * The Phase 2A renderer (Chapter 03 §3.2–§3.4, §3.7): draws a
+ * The Phase 2 renderer (Chapter 03 §3.2–§3.4, §3.7): draws a
  * scene through its main camera with PBR materials. It is
  * written against the {@link RenderBackend} interface only —
  * it never touches GLFW or GL calls directly — so the same
@@ -32,28 +32,19 @@ import scene.Vec3;
  *
  * <p>One frame, in order:</p>
  * <ol>
- *   <li>Resolve the camera ({@link CameraSystem#resolve}) and
- *       set the viewport from the framebuffer size.</li>
- *   <li>Clear colour and depth, enable depth testing and the
- *       sRGB framebuffer conversion.</li>
- *   <li>Draw the opaque pass: every visible entity whose
- *       material is opaque, in scene order (the renderer does
- *       not sort opaque draws — depth testing decides what is
- *       visible, and submission order does not matter).</li>
- *   <li>Draw the transparent pass: every visible entity whose
- *       material is transparent, sorted back to front by
- *       distance from the camera, with blending on and depth
- *       writes off, so a transparent surface never hides what
- *       is behind it.</li>
+ *   <li>Resolve the camera, collect visible draw items and sort
+ *       opaque front-to-back and transparent back-to-front.</li>
+ *   <li>Prepare scene lights and render their shadow maps.</li>
+ *   <li>Clear the framebuffer and draw the procedural sky.</li>
+ *   <li>Draw opaque geometry with depth testing, then transparent
+ *       geometry with blending and depth writes disabled.</li>
  * </ol>
  *
- * <p>Lighting in Issue 08 is one fixed directional light — a
- * stand-in for the sun, so the PBR maths has something to
- * light with. Real lights, shadows and image-based lighting
- * are Issue 09; this renderer must not grow them. The light
- * direction and colour are constants on this class, chosen to
- * match the calibration scene: a warm sun from above and
- * slightly behind the camera.</p>
+ * <p>Lights are scene components. Opaque geometry is culled against
+ * the camera frustum and sorted front-to-back; transparent geometry
+ * remains sorted back-to-front. Directional and spot lights can
+ * render depth-map shadows, and the sky and fog are evaluated per
+ * frame from scene data.</p>
  *
  * <p>Missing meshes and materials follow the plan's rule: a
  * missing mesh renders as a magenta cube, a missing material
@@ -71,30 +62,8 @@ public final class PbrRenderer {
     private static final Logger LOG = LoggerFactory.getLogger(PbrRenderer.class);
 
     /**
-     * The fixed directional light for Issue 08: a warm sun
-     * shining from above and behind the camera, towards the
-     * origin. Direction is the direction the light travels
-     * (from the sun to the scene). Issue 09 replaces this with
-     * real lights; until then the constants are here, in one
-     * place, so the calibration scene's expected pixels are
-     * reproducible.
-     */
-    public static final Vec3 LIGHT_DIRECTION = new Vec3(-0.3f, -1.0f, -0.4f).normalised();
-    /** The light's colour, linear-space warm white. */
-    public static final float[] LIGHT_COLOUR = {1.0f, 0.96f, 0.88f};
-    /** The light's intensity in lux-like units; 3.0 makes a white rough surface read near-white. */
-    public static final float LIGHT_INTENSITY = 3.0f;
-    /** The ambient light: a dim, neutral fill so shadowed faces are never pure black. */
-    public static final float[] AMBIENT_COLOUR = {0.03f, 0.03f, 0.03f};
-
-    /**
-     * The sky colour the frame clears to, in sRGB — the colour
-     * the screen shows. {@code GL_FRAMEBUFFER_SRGB} converts
-     * fragment output but <em>not</em> clear values (verified
-     * against Mesa llvmpipe: a linear clear colour comes back
-     * unconverted), so the clear colour is specified in sRGB
-     * directly. This is the sRGB encoding of the linear sky
-     * (0.53, 0.81, 0.92).
+     * Fallback clear colour in sRGB. The procedural sky pass
+     * covers the framebuffer after this clear.
      */
     public static final float[] CLEAR_COLOUR = {0.75f, 0.91f, 0.96f};
 
@@ -104,6 +73,7 @@ public final class PbrRenderer {
     private final FrameProfiler profiler = new FrameProfiler();
     private final Set<String> warnedMissingTextures = new HashSet<>();
     private final Map<String, Integer> textureHandles = new HashMap<>();
+    private final SceneLighting lighting;
     private final Path assetsRoot;
 
     private int program = -1;
@@ -121,6 +91,7 @@ public final class PbrRenderer {
         this.assetsRoot = assetsRoot;
         this.meshCache = new MeshCache(backend);
         this.materials = new MaterialLibrary(assetsRoot);
+        this.lighting = new SceneLighting(backend);
     }
 
     /** The mesh cache this renderer uses. */
@@ -181,24 +152,38 @@ public final class PbrRenderer {
      */
     public void render(Scene scene, RenderBackend.Context context) {
         profiler.beginFrame();
-        ensureProgram();
-        float aspect = (float) context.framebufferWidth() / context.framebufferHeight();
+        ensurePrograms();
+        int framebufferHeight = Math.max(1, context.framebufferHeight());
+        int framebufferWidth = Math.max(1, context.framebufferWidth());
+        float aspect = (float) framebufferWidth / framebufferHeight;
         CameraSystem.ResolvedCamera camera = CameraSystem.resolve(scene, aspect);
-        context.setViewport(0, 0, context.framebufferWidth(), context.framebufferHeight());
-        backend.clear(CLEAR_COLOUR[0], CLEAR_COLOUR[1], CLEAR_COLOUR[2], 1.0f);
-        backend.setDepthTest(true);
-        backend.setFramebufferSrgb(true);
-        backend.useProgram(program);
-        backend.setVec3(program, "uLightDirection", LIGHT_DIRECTION.x(), LIGHT_DIRECTION.y(), LIGHT_DIRECTION.z());
-        backend.setVec3(program, "uLightColour", LIGHT_COLOUR[0], LIGHT_COLOUR[1], LIGHT_COLOUR[2]);
-        backend.setFloat(program, "uLightIntensity", LIGHT_INTENSITY);
-        backend.setVec3(program, "uAmbientColour", AMBIENT_COLOUR[0], AMBIENT_COLOUR[1], AMBIENT_COLOUR[2]);
-        Vec3 cameraPosition = positionFromViewMatrix(camera.view());
-        backend.setVec3(program, "uCameraPosition", cameraPosition.x(), cameraPosition.y(), cameraPosition.z());
-
         List<DrawItem> opaque = new ArrayList<>();
         List<DrawItem> transparent = new ArrayList<>();
-        collectDrawItems(scene, camera, opaque, transparent);
+        List<DrawItem> shadowCasters = new ArrayList<>();
+        Frustum frustum = Frustum.from(camera.projection().multiply(camera.view()));
+        collectDrawItems(scene, camera, frustum, opaque, transparent, shadowCasters);
+        profiler.begin("shadows");
+        List<SceneLighting.FrameLight> lights = lighting.prepare(scene, camera, aspect, shadowCasters);
+        profiler.end("shadows");
+
+        context.setViewport(0, 0, framebufferWidth, framebufferHeight);
+        backend.setFramebufferSrgb(true);
+        backend.clear(CLEAR_COLOUR[0], CLEAR_COLOUR[1], CLEAR_COLOUR[2], 1.0f);
+        backend.setDepthTest(false);
+        backend.setDepthMask(false);
+        backend.setBlending(false);
+        backend.setCullFace(false);
+        profiler.begin("sky");
+        lighting.renderSky(camera, aspect, lights);
+        profiler.end("sky");
+        backend.setDepthMask(true);
+        backend.setDepthTest(true);
+        backend.setCullFace(true);
+        backend.useProgram(program);
+
+        Vec3 cameraPosition = positionFromViewMatrix(camera.view());
+        backend.setVec3(program, "uCameraPosition", cameraPosition.x(), cameraPosition.y(), cameraPosition.z());
+        lighting.uploadUniforms(program, scene.fog(), lights);
 
         profiler.begin("opaque");
         backend.setBlending(false);
@@ -244,8 +229,9 @@ public final class PbrRenderer {
     record DrawItem(int meshHandle, Material material, Mat4 model, float distanceFromCamera) {
     }
 
-    private void collectDrawItems(Scene scene, CameraSystem.ResolvedCamera camera,
-                                  List<DrawItem> opaque, List<DrawItem> transparent) {
+    private void collectDrawItems(Scene scene, CameraSystem.ResolvedCamera camera, Frustum frustum,
+                                  List<DrawItem> opaque, List<DrawItem> transparent,
+                                  List<DrawItem> shadowCasters) {
         Vec3 cameraPosition = positionFromViewMatrix(camera.view());
         for (Entity entity : scene.entitiesWith(MeshRenderer.class, Transform.class)) {
             MeshRenderer renderer = scene.getComponent(entity, MeshRenderer.class);
@@ -257,15 +243,29 @@ public final class PbrRenderer {
             int meshHandle = meshCache.handleFor(renderer.meshAssetId(), scene.nameOf(entity));
             Mat4 model = transform.worldMatrix();
             Vec3 worldPosition = model.transformPoint(Vec3.ZERO);
-            float distanceSquared = worldPosition.subtract(cameraPosition).dot(worldPosition.subtract(cameraPosition));
+            Vec3 cameraDelta = worldPosition.subtract(cameraPosition);
+            float distanceSquared = cameraDelta.dot(cameraDelta);
             DrawItem item = new DrawItem(meshHandle, material, model, distanceSquared);
             if (material.isTransparent()) {
-                transparent.add(item);
+                if (frustum.intersects(meshCache.resolveMesh(renderer.meshAssetId(), scene.nameOf(entity)).bounds(),
+                        model)) {
+                    transparent.add(item);
+                }
             } else {
-                opaque.add(item);
+                shadowCasters.add(item);
+                if (frustum.intersects(meshCache.resolveMesh(renderer.meshAssetId(), scene.nameOf(entity)).bounds(),
+                        model)) {
+                    opaque.add(item);
+                }
             }
         }
+        sortOpaque(opaque);
         sortTransparent(transparent);
+    }
+
+    /** Sorts opaque draws front-to-back to improve early depth rejection. */
+    static void sortOpaque(List<DrawItem> items) {
+        items.sort(Comparator.comparingDouble(DrawItem::distanceFromCamera));
     }
 
     /**
@@ -284,6 +284,7 @@ public final class PbrRenderer {
         backend.setMat4(program, "uModel", item.model().toArray());
         backend.setMat4(program, "uView", camera.view().toArray());
         backend.setMat4(program, "uProjection", camera.projection().toArray());
+        backend.setMat3(program, "uNormalMatrix", normalMatrix(item.model()));
         float[] albedo = material.albedoLinear();
         backend.setVec3(program, "uAlbedo", albedo[0], albedo[1], albedo[2]);
         backend.setFloat(program, "uMetallic", material.metallic());
@@ -367,19 +368,47 @@ public final class PbrRenderer {
         return program;
     }
 
-    private void ensureProgram() {
+    private static float[] normalMatrix(Mat4 model) {
+        float[] m = model.toArray();
+        float a = m[0], b = m[4], c = m[8];
+        float d = m[1], e = m[5], f = m[9];
+        float g = m[2], h = m[6], i = m[10];
+        float c00 = e * i - f * h;
+        float c01 = f * g - d * i;
+        float c02 = d * h - e * g;
+        float c10 = c * h - b * i;
+        float c11 = a * i - c * g;
+        float c12 = b * g - a * h;
+        float c20 = b * f - c * e;
+        float c21 = c * d - a * f;
+        float c22 = a * e - b * d;
+        float determinant = a * c00 + b * c01 + c * c02;
+        if (Math.abs(determinant) < 1e-8f) {
+            return new float[]{1, 0, 0, 0, 1, 0, 0, 0, 1};
+        }
+        float inverseDeterminant = 1 / determinant;
+        return new float[]{
+                c00 * inverseDeterminant, c10 * inverseDeterminant, c20 * inverseDeterminant,
+                c01 * inverseDeterminant, c11 * inverseDeterminant, c21 * inverseDeterminant,
+                c02 * inverseDeterminant, c12 * inverseDeterminant, c22 * inverseDeterminant
+        };
+    }
+
+    private void ensurePrograms() {
         if (program >= 0) {
             return;
         }
-        String vertexBody = loadShaderBody("pbr.vert");
-        String fragmentBody = loadShaderBody("pbr.frag");
-        int vertex = backend.compileShader(RenderBackend.ShaderStage.VERTEX, vertexBody);
-        int fragment = backend.compileShader(RenderBackend.ShaderStage.FRAGMENT, fragmentBody);
-        program = backend.linkProgram(vertex, fragment, Map.of(
+        program = compileProgram("pbr.vert", "pbr.frag", Map.of(
                 "aPosition", constants.AttributeList.POSITIONS,
                 "aNormal", constants.AttributeList.NORMALS,
                 "aUv", constants.AttributeList.UVS));
         LOG.info("PBR program compiled (handle {})", program);
+    }
+
+    private int compileProgram(String vertexName, String fragmentName, Map<String, Integer> attributes) {
+        int vertex = backend.compileShader(RenderBackend.ShaderStage.VERTEX, loadShaderBody(vertexName));
+        int fragment = backend.compileShader(RenderBackend.ShaderStage.FRAGMENT, loadShaderBody(fragmentName));
+        return backend.linkProgram(vertex, fragment, attributes);
     }
 
     /**
@@ -405,6 +434,7 @@ public final class PbrRenderer {
             backend.deleteProgram(program);
             program = -1;
         }
+        lighting.clear();
         meshCache.clear();
         for (int handle : textureHandles.values()) {
             backend.deleteTexture(handle);

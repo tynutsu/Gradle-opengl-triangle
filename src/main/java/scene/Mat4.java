@@ -201,6 +201,23 @@ public final class Mat4 {
         return new Mat4(m);
     }
 
+    /** Off-centre orthographic projection, used to fit a directional shadow camera. */
+    public static Mat4 orthographicBounds(float left, float right, float bottom, float top,
+                                         float near, float far) {
+        if (!(right > left) || !(top > bottom) || near < 0 || !(far > near)) {
+            throw new IllegalArgumentException("Invalid orthographic bounds");
+        }
+        float[] m = new float[16];
+        m[0] = 2 / (right - left);
+        m[5] = 2 / (top - bottom);
+        m[10] = -2 / (far - near);
+        m[12] = -(right + left) / (right - left);
+        m[13] = -(top + bottom) / (top - bottom);
+        m[14] = -(far + near) / (far - near);
+        m[15] = 1;
+        return new Mat4(m);
+    }
+
     /** Transforms a direction (w = 0) by this matrix: no translation is applied. */
     public Vec3 transformDirection(Vec3 direction) {
         float[] m = values;

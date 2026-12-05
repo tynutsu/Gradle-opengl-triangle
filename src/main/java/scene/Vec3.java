@@ -28,6 +28,11 @@ public record Vec3(float x, float y, float z) {
         return new Vec3(x - other.x, y - other.y, z - other.z);
     }
 
+    /** Scales every component by {@code scalar}. */
+    public Vec3 multiply(float scalar) {
+        return new Vec3(x * scalar, y * scalar, z * scalar);
+    }
+
     /** The cross product of this vector and {@code other}. */
     public Vec3 cross(Vec3 other) {
         return new Vec3(y * other.z - z * other.y, z * other.x - x * other.z, x * other.y - y * other.x);
