@@ -12,12 +12,17 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.lwjgl.opengl.GL11.GL_NO_ERROR;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D;
 import static org.lwjgl.opengl.GL11.glGetError;
+import static org.lwjgl.opengl.GL11.glGetInteger;
+import static org.lwjgl.opengl.GL13.GL_ACTIVE_TEXTURE;
+import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
 
 /**
  * Integration layer: the spike shader pair compiled for real, through
@@ -142,6 +147,38 @@ class RenderBackendIntegrationTest {
                     () -> backend.uploadTexture(
                             new RenderBackend.TextureSpec(2, 2, true, true), shortBuffer));
         } finally {
+            context.close();
+        }
+    }
+
+    @Test
+    void textureUploadPreservesTheActiveTextureBinding() {
+        DesktopGlBackend backend = new DesktopGlBackend();
+        Context context = createContextOrSkip(backend);
+        int existing = 0;
+        int uploaded = 0;
+        try {
+            java.nio.ByteBuffer pixels = java.nio.ByteBuffer.allocateDirect(2 * 2 * 4);
+            for (int i = 0; i < 16; i++) {
+                pixels.put((byte) 255);
+            }
+            pixels.flip();
+            RenderBackend.TextureSpec spec = new RenderBackend.TextureSpec(2, 2, false, false);
+            existing = backend.uploadTexture(spec, pixels.duplicate());
+            backend.bindTexture(existing, 6);
+
+            uploaded = backend.uploadTexture(spec, pixels.duplicate());
+
+            assertEquals(GL_TEXTURE0 + 6, glGetInteger(GL_ACTIVE_TEXTURE));
+            assertEquals(existing, glGetInteger(GL_TEXTURE_BINDING_2D));
+        } finally {
+            backend.bindTexture(0, 6);
+            if (uploaded != 0) {
+                backend.deleteTexture(uploaded);
+            }
+            if (existing != 0) {
+                backend.deleteTexture(existing);
+            }
             context.close();
         }
     }

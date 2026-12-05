@@ -130,6 +130,16 @@ shadow maps. Both use depth maps, 3×3 PCF, polygon offset and a
 normal bias. The renderer currently gathers opaque geometry as
 shadow casters; transparent materials do not cast shadows.
 
+The dedicated review scene
+([shadow-review.scene.json](../assets/scenes/shadow-review.scene.json))
+contains a sphere-ground contact, a thin pole and a rotating cube.
+Run `gradlew.bat testVisual --tests
+renderEngine.ShadowArtifactsVisualTest` to capture the shadowed
+scene at 0°, 30° and 60°, an unshadowed comparison and a pixel-diff
+image. The PNGs are written under `build/test-screenshots/`; the
+test checks that the frames differ but does not replace the required
+human artifact review and sign-off for Issue 14.
+
 The optional top-level scene `fog` object configures exponential
 height fog (`density`, `heightFalloff`, `baseHeight` and linear-RGB
 `colour`). The sky is a fullscreen procedural gradient with a sun
