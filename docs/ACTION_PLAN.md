@@ -1,5 +1,7 @@
 # Action Plan — Gradle-opengl-triangle → Game Engine (GitHub issues)
 
+> Overall phase progress forecast: [GANTT.md](./GANTT.md) (relative schedule; 50 story points/week).
+
 > Merged from `action-plan-draft.md` (28 tasks) after the independent critical review of 29 November 2026 (full review: `ENGINE_PLAN_REVIEW.md`, §10). Every issue below contains all ten fields of the §10.1 template, in order — Title, Context / Goal, Scope, Tasks / Checklist, Acceptance Criteria, Definition of Done, Dependencies, Labels, Story Points, Test / Verification Steps — so each entry maps 1:1 to one GitHub Issue: copy the title line as the issue title and the body as the issue body.
 >
 > **Work in order. Do not start an issue whose dependencies are not green. No issue may depend on an issue in a later milestone; issue numbers reflect creation order, not sequence. The one numbered exception is 19 ← 44 (click-to-move consumes Issue 44's shared A*; Phase 10a/M8 precedes M10a)**.
