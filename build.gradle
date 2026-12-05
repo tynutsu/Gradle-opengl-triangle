@@ -58,7 +58,7 @@ dependencies {
 
     // ADR 0002: Jackson is the project's one JSON library (config,
     // scenes, bindings, saves all use it — no second parser).
-    implementation 'com.fasterxml.jackson.core:jackson-databind:2.18.2'
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.18.11'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testImplementation 'org.mockito:mockito-core:5.15.2'
