@@ -1,4 +1,4 @@
-// Metallic-roughness PBR with direct lights, split-sum environment
+// Metallic-roughness PBR with direct lights and diffuse irradiance
 // response (Karis, Real Shading in Unreal Engine 4, 2013), PCF
 // shadows and exponential height fog. The shader body is shared by
 // desktop GLSL 330 and GLES 300.
@@ -34,11 +34,8 @@ uniform int uLightCount;
 uniform LightData uLights[16];
 uniform sampler2D uShadowMaps[5];
 uniform float uShadowTexelSizes[5];
-uniform sampler2D uBrdfLut;
 uniform sampler2D uIrradianceMap;
 
-uniform vec3 uSkyZenith;
-uniform vec3 uSkyHorizon;
 uniform int uFogEnabled;
 uniform vec3 uFogColour;
 uniform float uFogDensity;
@@ -152,13 +149,6 @@ vec3 directLight(LightData light, vec3 normal, vec3 viewDir,
             * attenuation * nDotL * shadow;
 }
 
-vec3 skyRadiance(vec3 direction, float roughness) {
-    float height = smoothstep(-0.2, 0.7, direction.y);
-    vec3 sharpSky = mix(uSkyHorizon, uSkyZenith, height);
-    vec3 averageSky = mix(uSkyHorizon, uSkyZenith, 0.65);
-    return mix(sharpSky, averageSky, roughness * roughness);
-}
-
 void main() {
     vec3 albedo = uAlbedo;
     if (uUseAlbedoMap == 1) {
@@ -184,12 +174,7 @@ void main() {
     vec2 irradianceUv = vec2(atan(normal.z, normal.x) / (2.0 * PI) + 0.5,
             clamp(asin(clamp(normal.y, -1.0, 1.0)) / PI + 0.5, 0.001, 0.999));
     vec3 irradiance = texture(uIrradianceMap, irradianceUv).rgb;
-    vec3 reflection = reflect(-viewDir, normal);
-    vec3 prefiltered = skyRadiance(reflection, roughness);
-    vec2 brdfUv = clamp(vec2(nDotV, roughness), vec2(0.001), vec2(0.999));
-    vec2 brdf = texture(uBrdfLut, brdfUv).rg;
     colour += kd * albedo * irradiance;
-    colour += prefiltered * (f0 * brdf.x + brdf.y);
 
     if (uFogEnabled == 1) {
         float viewDistance = length(uCameraPosition - vWorldPosition);

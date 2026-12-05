@@ -135,11 +135,13 @@ height fog (`density`, `heightFalloff`, `baseHeight` and linear-RGB
 `colour`). The sky is a fullscreen procedural gradient with a sun
 disc driven by the first directional light.
 
-Image-based lighting uses a CPU-generated cosine-convolved
-irradiance lookup and a split-sum GGX BRDF LUT. The specular
-environment is currently an analytic roughness blur of the
-procedural gradient, not a prefiltered environment map;
-prefiltered specular is deferred to Phase 13. The inverse-transpose
+Image-based lighting currently uses a CPU-generated
+cosine-convolved irradiance lookup for diffuse ambient lighting.
+Environment specular is intentionally omitted: prefiltered specular
+and its split-sum BRDF LUT are deferred to Phase 13. Direct-light
+specular remains enabled. Spatial light probes are tracked separately
+in [GitHub issue #61](https://github.com/tynutsu/Gradle-opengl-triangle/issues/61)
+and are required before Phase 2C. The inverse-transpose
 normal matrix handles non-uniform model scaling. Opaque meshes are
 frustum-culled and sorted front-to-back; transparent meshes are
 sorted back-to-front.
