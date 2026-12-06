@@ -102,6 +102,14 @@ public class Main {
     }
 
     public static void main(String[] args) {
+        // Phase 3a (Issue 11): --editor opens the same
+        // application as the level editor instead of the game.
+        for (String arg : args) {
+            if (arg.equals("--editor")) {
+                editor.EditorApp.run(args);
+                return;
+            }
+        }
         Config config = Config.loadDefault();
         applyLogLevel(config.logLevel());
 

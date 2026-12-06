@@ -775,6 +775,11 @@ public class DesktopGlBackend implements RenderBackend {
         }
 
         @Override
+        public long windowHandle() {
+            return window;
+        }
+
+        @Override
         public String versionString() {
             return glGetString(GL_VERSION);
         }

@@ -17,7 +17,9 @@ caught in review, not a style preference.
 | `core.render` | `RenderBackend` interface (context, shader compilation, texture upload, draw submission), `GlslDialect` (`#version 330 core` vs `#version 300 es` + precision lines), `DesktopGlBackend` (GLFW + OpenGL 3.3 core), `GlesBackend` (dialect-correct, GL calls unimplemented until Issue 36) | `core` (logging only) + JDK + LWJGL |
 | `applicationMain` | `Main`: entry point, game-loop orchestration, startup/shutdown | `core`, `scene`, `renderEngine`, `loader` |
 | `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `SpriteRenderer`, `TextRenderer`, `Parent`, `Camera`, `Light`), scene-level `Fog`, `CameraSystem`, `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
-| `renderEngine` | `PbrRenderer` (PBR, HDR post-processing, sprites, SDF text, lighting, shadows, fog, sky, IBL, culling, profiler), `SceneLighting`, `SceneSpriteRenderer`, `SceneTextRenderer`, `SdfFontAtlas`, `PostProcessor`, `ShadowCamera`, `Frustum`, `IrradianceMap`, `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`; legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not) |
+| `renderEngine` | `PbrRenderer` (PBR, HDR post-processing, sprites, SDF text, lighting, shadows, fog, sky, IBL, culling, profiler), `SceneLighting`, `SceneSpriteRenderer`, `SceneTextRenderer`, `SdfFontAtlas`, `PostProcessor`, `ShadowCamera`, `Frustum`, `IrradianceMap`, `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`, `UiRenderer` (draws a `ui.minimal` draw list: quads + SDF text); legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not), `ui.minimal` (the draw list only — `ui.minimal` itself depends on nothing) |
+| `ui.minimal` | `UiContext` (button, slider, label, panel, text field — immediate-mode, pure logic), `UiInput`, `UiRect`, `UiDrawList` | Nothing (JDK only) |
+| `editor` | `EditorApp` (`--editor` entry point and loop), `EditorCamera` (orbit/pan/zoom-to-cursor, fly, focus), `EditorLayout` (five regions + splitters), `EditorSelection`, `OutlinerModel` (tree, search, reparent), `EditorPicker` (ray vs world bounds), `GlfwInputPoller`, `InputSnapshot` | `core`, `scene`, `renderEngine`, `assets`, `ui.minimal` |
 | `loader` | `Loader` (VAOs/VBOs), `GpuResourceTracker` | `core` |
 | `assets` | `AssetDatabase`, `AssetWatcher`, `HotReloadService`, importers (`TextureImporter`, `AudioImporter`), `AssetRecord`, `AssetId`, `AssetType` | `core` (logging only) + JDK + Jackson |
 | `constants` | `AttributeList` (vertex attribute indices) | `core` |
@@ -32,8 +34,21 @@ renderer resolves them. That one-way direction is the rule;
 the table above is the current map.
 
 Packages not yet created — one per system, created in its phase:
-`audio`, `input`, `editor`, `physics`, `animation`,
+`audio`, `input`, `physics`, `animation`,
 `scripting`, `ui`, `persistence`, `platform`.
+
+## What exists today (Phase 3a)
+
+The editor shell (Issue 11, `docs/editor.md`, ADR 0008):
+`--editor` opens the same application as a level editor —
+five regions, an orbit camera, picking, multi-select, an
+outliner with search and reparent, and Save. It is built on
+`ui.minimal` (button, slider, label, panel, text field —
+pure logic, drawn by `renderEngine.UiRenderer` from a draw
+list) and renders the scene through the same `PbrRenderer` as
+the game, through the editor's own camera. The details panel
+and content browser are read-only regions here; editing them,
+gizmos, undo and play mode are Issues 12–13.
 
 ## What exists today (Phase 2C)
 
@@ -66,7 +81,7 @@ and the scene format (including `Camera`, `Light`,
 The reference scene is `assets/scenes/reference-pbr.scene.json`.
 The legacy white triangle still exists — `Renderer` with
 `#version 150 core` shaders, now named `triangle-legacy` — kept
-only for its golden visual test. There is no editor, no audio,
+only for its golden visual test. There is no audio,
 no input mapping, no settings screen, no physics, no animation,
 no scripting, no save system and no packaging.
 

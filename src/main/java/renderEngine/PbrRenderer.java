@@ -175,13 +175,36 @@ public final class PbrRenderer {
      * {@link CameraSystem#resolve}; the viewport comes from the
      * framebuffer size, never the window size.
      */
+    /**
+     * Renders the scene through its own camera (Chapter 02: the
+     * main camera, or the documented default when there is none).
+     */
     public void render(Scene scene, RenderBackend.Context context) {
+        int framebufferHeight = Math.max(1, context.framebufferHeight());
+        int framebufferWidth = Math.max(1, context.framebufferWidth());
+        float aspect = (float) framebufferWidth / framebufferHeight;
+        render(scene, context, CameraSystem.resolve(scene, aspect), aspect);
+    }
+
+    /**
+     * Renders the scene through a caller-supplied camera. The
+     * editor (Chapter 04) uses this: its camera is independent
+     * of any game camera, and its projection already carries the
+     * viewport aspect — {@code aspect} is only used for the sky
+     * and shadow cameras, so the caller passes the same aspect
+     * its camera was resolved with. The scene is still rendered
+     * to the whole framebuffer; the editor draws its panels over
+     * the parts outside the viewport (Chapter 04 §4.2a), so the
+     * visible image is a crop, never a stretch — rendering the
+     * scene into a viewport-sized target is a follow-up, not
+     * part of Issue 11.
+     */
+    public void render(Scene scene, RenderBackend.Context context,
+                       CameraSystem.ResolvedCamera camera, float aspect) {
         profiler.beginFrame();
         ensurePrograms();
         int framebufferHeight = Math.max(1, context.framebufferHeight());
         int framebufferWidth = Math.max(1, context.framebufferWidth());
-        float aspect = (float) framebufferWidth / framebufferHeight;
-        CameraSystem.ResolvedCamera camera = CameraSystem.resolve(scene, aspect);
         List<DrawItem> opaque = new ArrayList<>();
         List<DrawItem> transparent = new ArrayList<>();
         List<DrawItem> shadowCasters = new ArrayList<>();
