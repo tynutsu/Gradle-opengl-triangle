@@ -77,6 +77,8 @@ public final class UiContext {
     private final Map<String, java.util.List<UiRect>> dropdownOptions = new HashMap<>();
     /** Popup commands deferred to the end of the frame, so they draw over later content. */
     private final java.util.List<UiDrawList.Command> popupCommands = new java.util.ArrayList<>();
+    /** The tooltip text of the widget under the mouse this frame, or null when none is hovered. */
+    private String hoveredTooltip;
 
     /** A drag-to-scrub number field in progress. */
     private record NumberDrag(float startMouseX, float startValue, boolean moved) {
@@ -100,6 +102,7 @@ public final class UiContext {
     public void beginFrame(UiInput input) {
         this.input = input;
         this.drawList = new UiDrawList();
+        this.hoveredTooltip = null;
         if (openPanels != 0) {
             throw new IllegalStateException("A panel was not closed with endPanel() last frame");
         }
@@ -138,6 +141,31 @@ public final class UiContext {
      */
     public void line(float x1, float y1, float x2, float y2, float thickness, int argb) {
         drawList.addLine(x1, y1, x2, y2, thickness, argb);
+    }
+
+    /**
+     * A tooltip for a widget: when the mouse is over {@code rect}
+     * this frame, {@code text} is the hovered tooltip — the caller
+     * draws it (the editor shows it in a chip at the bottom of the
+     * viewport). It records nothing into the draw list itself, so
+     * a tooltip never changes the layout it describes. The last
+     * hovered tooltip wins when rects overlap; call it after the
+     * widget it describes, so the topmost widget's text is the
+     * one shown. ASCII only: the SDF font atlas has no em-dash
+     * or ellipsis, and a tooltip with one would render as gaps.
+     */
+    public void tooltip(String text, UiRect rect) {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("A tooltip needs non-blank text");
+        }
+        if (rect.contains(input.mouseX(), input.mouseY())) {
+            hoveredTooltip = text;
+        }
+    }
+
+    /** The tooltip text of the widget under the mouse this frame, or null when none is hovered. */
+    public String hoveredTooltip() {
+        return hoveredTooltip;
     }
 
     /**

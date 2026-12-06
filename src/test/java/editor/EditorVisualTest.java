@@ -150,6 +150,91 @@ public class EditorVisualTest {
         compareToGolden(actual, golden);
     }
 
+    /**
+     * Play mode (Chapter 04 §4.7): the same frame while playing —
+     * Play/Pause/Stop in the toolbar, the "Playing - Stop to
+     * edit" banners over the outliner and details, and the scene
+     * through the game camera instead of the editor camera.
+     * Compared against its own golden; regenerate deliberately
+     * with {@code ./gradlew testVisual -DupdateGolden=true} and
+     * review the image before committing it.
+     */
+    @Test
+    void playFrameMatchesGoldenAndLayoutPoints() throws Exception {
+        assumeTrue(glfwInitialised, "GLFW could not initialise (no display). "
+                + "On headless Linux run the tests with xvfb-run.");
+        String goldenResource = "/renderEngine/golden-editor-play-16x9.png";
+        Path goldenSourcePath = Paths.get("src/test/resources/renderEngine/golden-editor-play-16x9.png");
+        Path actualPath = Paths.get("build/test-screenshots/editor-play-actual-16x9.png");
+
+        DesktopGlBackend backend = new DesktopGlBackend();
+        RenderBackend.Context context = backend.createContext(WIDTH, HEIGHT, "EditorPlayVisualTest", false);
+        ByteBuffer frame;
+        try {
+            context.makeCurrent();
+            Scene scene = new SceneSerializer().load(
+                    Paths.get("assets/scenes/reference-pbr.scene.json"));
+            EditorCamera camera = new EditorCamera();
+            EditorLayout layout = new EditorLayout();
+            EditorSelection selection = new EditorSelection();
+            selection.select(scene.getEntity(1));
+            EditorApp.EditorState state = new EditorApp.EditorState(scene,
+                    Paths.get("assets/scenes/reference-pbr.scene.json"));
+            assets.AssetDatabase database = new assets.AssetDatabase(Paths.get("assets"));
+            database.rebuild();
+            state.database = database;
+            EditorLayout.Regions regions = layout.regions(WIDTH, HEIGHT);
+            // Play, so the UI is the playing UI and the render
+            // uses the game camera; the scheduler runs first, so
+            // the game camera reads current world matrices.
+            EditorApp.startPlay(state);
+            scene.SystemScheduler scheduler = new scene.SystemScheduler();
+            scheduler.add(new scene.TransformSystem(), 0);
+            scheduler.update(scene, 1f / 60f);
+            UiContext ui = new UiContext();
+            UiDrawList drawList = EditorApp.buildUi(ui, InputSnapshot.idle(), state,
+                    selection, camera, regions);
+            PbrRenderer renderer = new PbrRenderer(backend, Paths.get("assets"));
+            renderer.preload(scene);
+            float aspect = regions.viewport().width() / regions.viewport().height();
+            renderer.render(scene, context, PlayMode.gameCamera(scene, aspect), aspect);
+            UiRenderer uiRenderer = new UiRenderer(backend);
+            uiRenderer.render(drawList, WIDTH, HEIGHT);
+            glFinish();
+
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            frame = BufferUtils.createByteBuffer(WIDTH * HEIGHT * 4);
+            glReadPixels(0, 0, WIDTH, HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, frame);
+            renderer.clear();
+            uiRenderer.clear();
+        } finally {
+            context.close();
+        }
+
+        // Toolbar title bar (30, 32, 38) at the top centre.
+        int[] toolbarPixel = pixelAt(frame, 512, 10);
+        assertClose(toolbarPixel, new int[]{30, 32, 38, 255}, "toolbar title bar");
+        // Outliner panel background (42, 45, 52), right side — the
+        // banner panel, not the rows, while playing.
+        int[] outlinerPixel = pixelAt(frame, 1000, 130);
+        assertClose(outlinerPixel, new int[]{42, 45, 52, 255}, "outliner panel");
+        // Viewport top: the reference scene's sky, light blue.
+        int[] viewportPixel = pixelAt(frame, 600, 60);
+        assertTrue(viewportPixel[2] > 150,
+                "Viewport top should be sky, got " + java.util.Arrays.toString(viewportPixel));
+
+        BufferedImage actual = frameToImage(frame, WIDTH, HEIGHT);
+        Files.createDirectories(actualPath.getParent());
+        ImageIO.write(actual, "png", actualPath.toFile());
+        if (Boolean.getBoolean("updateGolden")) {
+            Files.createDirectories(goldenSourcePath.getParent());
+            ImageIO.write(actual, "png", goldenSourcePath.toFile());
+            return;
+        }
+        BufferedImage golden = readGoldenImage(goldenResource, goldenSourcePath, actualPath);
+        compareToGolden(actual, golden);
+    }
+
     /** Pixel at (x, y-from-top) in window pixels. */
     private static int[] pixelAt(ByteBuffer frame, int x, int yFromTop) {
         int yFromBottom = HEIGHT - 1 - yFromTop;

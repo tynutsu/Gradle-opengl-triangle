@@ -27,6 +27,7 @@ import core.render.DesktopGlBackend;
 import core.render.RenderBackend;
 import renderEngine.PbrRenderer;
 import renderEngine.UiRenderer;
+import scene.CameraSystem;
 import scene.Entity;
 import scene.Light;
 import scene.MeshRenderer;
@@ -197,8 +198,10 @@ public final class EditorApp {
             // the cached world matrices, which the scheduler
             // recomputes - input handled before this would pick
             // against last frame's (or, on the first frame,
-            // identity) matrices.
-            scheduler.update(state.scene, dtSeconds);
+            // identity) matrices. Paused play freezes dt at zero:
+            // the frame still renders, so a frozen frame can be
+            // inspected, but nothing in the scene advances.
+            scheduler.update(state.scene, state.playMode.effectiveDt(dtSeconds));
             handleInput(input, dtSeconds, state, camera, layout, selection, regions,
                     framebufferWidth, framebufferHeight, ui.focusedTextField());
             tickAutosave(state);
@@ -217,7 +220,13 @@ public final class EditorApp {
                 currentContext.requestClose();
             }
             float aspect = regions.viewport().width() / Math.max(1, regions.viewport().height());
-            renderer.render(state.scene, currentContext, camera.resolvedCamera(aspect), aspect);
+            // Editing renders through the editor camera; playing
+            // renders through the game camera (Chapter 04 §4.7) —
+            // the same scene, the same renderer, the other camera.
+            CameraSystem.ResolvedCamera frameCamera = state.playMode.isEditing()
+                    ? camera.resolvedCamera(aspect)
+                    : PlayMode.gameCamera(state.scene, aspect);
+            renderer.render(state.scene, currentContext, frameCamera, aspect);
             uiRenderer.render(drawList, framebufferWidth, framebufferHeight);
             currentContext.swapBuffers();
             frames++;
@@ -366,6 +375,14 @@ public final class EditorApp {
         if (state.savePrompt != SavePrompt.NONE) {
             return;
         }
+        // Playing owns the frame too: no editing input reaches
+        // the scene while the game runs — only Play/Pause/Stop.
+        // The editor camera is not updated either: the viewport
+        // shows the game camera, which is fixed in Phase 3.
+        if (!state.playMode.isEditing()) {
+            handlePlayInput(input, state, camera);
+            return;
+        }
         Scene scene = state.scene;
         boolean typing = focusedTextField != null;
 
@@ -408,6 +425,92 @@ public final class EditorApp {
         handleViewportClick(input, state, camera, selection, regions);
     }
 
+    /** Play/Pause/Stop while playing or paused: the only keys that act. */
+    private static void handlePlayInput(InputSnapshot input, EditorState state, EditorCamera camera) {
+        if (!input.keysPressed().contains("F5")) {
+            return;
+        }
+        if (input.shiftDown()) {
+            stopPlay(state, camera);
+        } else if (state.playMode.isPaused()) {
+            resumePlay(state);
+        } else {
+            state.status = "Already playing - Shift-F5 stops";
+        }
+    }
+
+    /** Starts Play: snapshots the scene in memory and switches the viewport to the game camera. */
+    static void startPlay(EditorState state) {
+        if (state.playMode.start(state.scene)) {
+            state.status = "Playing - Shift-F5 stops, F5 resumes when paused";
+            LOGGER.info("Play started for scene '{}'", state.scene.name());
+        } else {
+            state.status = "Already playing - Shift-F5 stops";
+        }
+    }
+
+    /**
+     * Stops Play: restores the pre-Play scene into the live scene
+     * object (so the selection and undo stack keep working against
+     * the restored contents), clears the per-drag edit state (it
+     * holds pre-Play component objects), and resets the editor
+     * camera from the sidecar. The scene file is byte-identical
+     * to before Play and the undo history survives, because the
+     * restored scene is the same object the commands hold. The
+     * renderer needs no preload: the restored scene is the
+     * pre-Play scene, whose assets are already cached from the
+     * play frames.
+     */
+    static void stopPlay(EditorState state, EditorCamera camera) {
+        Scene restored = state.playMode.stop();
+        if (restored == null) {
+            return;
+        }
+        state.scene.copyFrom(restored);
+        clearTransientEditState(state);
+        camera.reset();
+        camera.fromJson(state.scene.editorBlock());
+        state.status = "Stopped - scene restored exactly as before Play";
+        LOGGER.info("Play stopped for scene '{}'; scene restored from snapshot", state.scene.name());
+    }
+
+    /** Pauses Play: the frame keeps rendering, the scene stops advancing. */
+    static void pausePlay(EditorState state) {
+        if (state.playMode.pause()) {
+            state.status = "Paused - F5 resumes, Shift-F5 stops";
+        }
+    }
+
+    /** Resumes a paused Play. */
+    static void resumePlay(EditorState state) {
+        if (state.playMode.resume()) {
+            state.status = "Playing - Shift-F5 stops";
+        }
+    }
+
+    /**
+     * Clears the per-drag edit state: scrub starts, text edits,
+     * multi-select bases, the armed remove, the gizmo drag and
+     * any browser pick/drag in flight. They hold component
+     * objects from before a restore, so after a Stop they would
+     * act on objects the scene no longer has. The same set the
+     * scene swap clears, minus the scene-level state (selection,
+     * undo history, dirty flag) that a Stop deliberately keeps.
+     */
+    private static void clearTransientEditState(EditorState state) {
+        state.scrubBefore.clear();
+        state.textEditBefore.clear();
+        state.textEditText.clear();
+        state.multiBase.clear();
+        state.removeArmed = null;
+        state.addComponentChoice = null;
+        state.gizmoDrag = null;
+        state.dragEntity = null;
+        state.pickField = null;
+        state.browserDragAsset = null;
+        state.hoveredAxis = Gizmo.Axis.NONE;
+    }
+
     /** Single-key shortcuts — never while a text field is focused (then they are typing). */
     private static void handleShortcuts(InputSnapshot input, EditorState state,
                                         EditorCamera camera, EditorSelection selection) {
@@ -434,6 +537,9 @@ public final class EditorApp {
         if (input.keysPressed().contains("R") && !input.rightDown()) {
             state.gizmoMode = Gizmo.Mode.SCALE;
             state.status = "Scale gizmo (R)";
+        }
+        if (input.keysPressed().contains("F5") && !input.shiftDown()) {
+            startPlay(state);
         }
         if (input.keysPressed().contains("Z") && input.ctrlDown() && !input.shiftDown()) {
             undo(state, selection);
@@ -798,13 +904,40 @@ public final class EditorApp {
                 input.scrollY(), input.keysDown(), input.keysPressed(), input.typedText(),
                 input.shiftDown(), input.ctrlDown()));
         buildToolbar(ui, input, state, selection, camera, regions.toolbar());
-        buildOutliner(ui, state, selection, regions.outliner());
-        DetailsPanel.build(ui, input, state, selection, regions.details());
+        if (state.playMode.isEditing()) {
+            buildOutliner(ui, state, selection, regions.outliner());
+            DetailsPanel.build(ui, input, state, selection, regions.details());
+        } else {
+            // Playing: the Outliner and Details are disabled, with
+            // the "Playing — Stop to edit" banner the plan asks
+            // for, so the user cannot edit a running game into an
+            // inconsistent state. The browser stays visible (its
+            // drops are gated in handleInput), the viewport shows
+            // the game.
+            buildPlayingBanner(ui, regions.outliner(), "Outliner");
+            buildPlayingBanner(ui, regions.details(), "Details");
+        }
         ContentBrowserView.build(ui, input, state, regions.browser());
         buildViewportOverlay(ui, state, camera, regions.viewport());
-        buildGizmo(ui, state, selection, camera, regions.viewport());
+        // The gizmo is an editing tool: it is not drawn while
+        // playing, or it would float over the game view (the
+        // first play golden caught it spanning the viewport).
+        if (state.playMode.isEditing()) {
+            buildGizmo(ui, state, selection, camera, regions.viewport());
+        }
         if (state.savePrompt != SavePrompt.NONE) {
             buildSavePrompt(ui, input, state, camera, regions.viewport());
+        }
+        String tooltip = ui.hoveredTooltip();
+        if (tooltip != null) {
+            // The tooltip for the widget under the mouse, in a dark
+            // chip at the bottom of the viewport.
+            UiRect viewport = regions.viewport();
+            float chipWidth = Math.min(viewport.width() - 8, tooltip.length() * 8 + 16);
+            ui.fill(new UiRect(viewport.x() + 4, viewport.bottom() - 26, chipWidth, 22),
+                    UiContext.PANEL_TITLE_BG);
+            ui.label(tooltip, viewport.x() + 12, viewport.bottom() - 22,
+                    UiContext.TEXT_SIZE, UiContext.TEXT);
         }
         ui.fill(regions.verticalSplitter(), UiContext.SPLITTER_BG);
         ui.fill(regions.outlinerDetailsSplitter(), UiContext.SPLITTER_BG);
@@ -812,91 +945,130 @@ public final class EditorApp {
         return ui.endFrame();
     }
 
+    /** A region disabled while playing: its title and the "Playing - Stop to edit" banner. */
+    private static void buildPlayingBanner(UiContext ui, UiRect region, String title) {
+        UiRect content = ui.panel("playing-" + title.toLowerCase(), title, region);
+        ui.label("Playing - Stop to edit", content.x(), content.y());
+        ui.endPanel();
+    }
+
+    /**
+     * A toolbar button with its tooltip: draws the button at
+     * (x, y), shows the tooltip on hover, and runs the action
+     * when clicked. Returns the x after the button.
+     */
+    private static float toolbarButton(UiContext ui, String id, String label, String tooltip,
+                                       float x, float y, float width, Runnable action) {
+        UiRect rect = new UiRect(x, y, width, UiContext.ROW_HEIGHT);
+        if (ui.button(id, label, rect)) {
+            action.run();
+        }
+        ui.tooltip(tooltip, rect);
+        return x + width + 6;
+    }
+
+    /** Play / Pause / Stop while playing or paused; returns the x after the buttons. */
+    private static float buildPlayButtons(UiContext ui, EditorState state, EditorCamera camera,
+                                          UiRect content, float x) {
+        if (state.playMode.isPaused()) {
+            x = toolbarButton(ui, "play-resume", "Play",
+                    "Play (F5) - resume the preview", x, content.y(), 52,
+                    () -> resumePlay(state));
+        } else {
+            x = toolbarButton(ui, "play-pause", "Pause",
+                    "Pause - freeze the preview, keep rendering", x, content.y(), 56,
+                    () -> pausePlay(state));
+        }
+        return toolbarButton(ui, "play-stop", "Stop",
+                "Stop (Shift-F5) - restore the scene exactly as before Play",
+                x, content.y(), 52, () -> stopPlay(state, camera));
+    }
+
     private static void buildToolbar(UiContext ui, InputSnapshot input, EditorState state,
                                      EditorSelection selection, EditorCamera camera, UiRect toolbar) {
         UiRect content = ui.panel("toolbar", "Editor - " + state.scene.name()
                 + (state.dirty ? " *" : ""), toolbar);
         float x = content.x();
-        if (ui.button("save", "Save", new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
-            save(state, camera);
+        if (!state.playMode.isEditing()) {
+            // Playing: the edit controls are gone — only Play,
+            // Pause and Stop act, and the status stays readable.
+            x = buildPlayButtons(ui, state, camera, content, x);
+            float statusX = toolbar.right() - 8 - state.status.length() * 8;
+            ui.label(state.status, Math.max(statusX, x + 8), content.y() + 4,
+                    UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+            ui.endPanel();
+            return;
         }
-        x += 56 + 6;
-        if (ui.button("add-cube", "+ Cube", new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
-            addPrimitive(state, selection, camera, "primitive:cube", "Cube");
-        }
-        x += 56 + 6;
-        if (ui.button("add-sphere", "+ Sphere", new UiRect(x, content.y(), 68, UiContext.ROW_HEIGHT))) {
-            addPrimitive(state, selection, camera, "primitive:sphere", "Sphere");
-        }
-        x += 68 + 6;
-        if (ui.button("add-light", "+ Light", new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
-            addLight(state, selection, camera);
-        }
-        x += 56 + 6;
-        if (ui.button("add-empty", "+ Empty", new UiRect(x, content.y(), 60, UiContext.ROW_HEIGHT))) {
-            addEmpty(state, selection, camera);
-        }
-        x += 60 + 6;
-        if (ui.button("ortho", camera.orthographic() ? "Ortho" : "Persp",
-                new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
-            camera.setOrthographic(!camera.orthographic());
-            state.status = camera.orthographic() ? "Orthographic view" : "Perspective view";
-        }
-        x += 56 + 6;
+        x = toolbarButton(ui, "save", "Save",
+                "Save (Ctrl-S) - write the scene and editor camera to disk",
+                x, content.y(), 56, () -> save(state, camera));
+        x = toolbarButton(ui, "add-cube", "+ Cube",
+                "Add a cube at the camera target", x, content.y(), 56,
+                () -> addPrimitive(state, selection, camera, "primitive:cube", "Cube"));
+        x = toolbarButton(ui, "add-sphere", "+ Sphere",
+                "Add a sphere at the camera target", x, content.y(), 68,
+                () -> addPrimitive(state, selection, camera, "primitive:sphere", "Sphere"));
+        x = toolbarButton(ui, "add-light", "+ Light",
+                "Add a point light above the camera target", x, content.y(), 56,
+                () -> addLight(state, selection, camera));
+        x = toolbarButton(ui, "add-empty", "+ Empty",
+                "Add an empty entity - name it PlayerStart for the spawn point",
+                x, content.y(), 60, () -> addEmpty(state, selection, camera));
+        x = toolbarButton(ui, "ortho", camera.orthographic() ? "Ortho" : "Persp",
+                "Toggle perspective / orthographic view", x, content.y(), 56, () -> {
+                    camera.setOrthographic(!camera.orthographic());
+                    state.status = camera.orthographic() ? "Orthographic view" : "Perspective view";
+                });
         float speed = ui.slider("camera-speed", "Speed", camera.speed(),
                 EditorCamera.MIN_SPEED, EditorCamera.MAX_SPEED,
                 new UiRect(x, content.y(), 100, UiContext.ROW_HEIGHT));
         camera.setSpeed(speed);
         x += 100 + 6;
-        if (ui.button("undo", "Undo", new UiRect(x, content.y(), 52, UiContext.ROW_HEIGHT))) {
-            undo(state, selection);
-        }
-        x += 52 + 6;
-        if (ui.button("redo", "Redo", new UiRect(x, content.y(), 52, UiContext.ROW_HEIGHT))) {
-            redo(state, selection);
-        }
-        x += 52 + 6;
+        x = toolbarButton(ui, "undo", "Undo", "Undo (Ctrl-Z)",
+                x, content.y(), 52, () -> undo(state, selection));
+        x = toolbarButton(ui, "redo", "Redo", "Redo (Ctrl-Y)",
+                x, content.y(), 52, () -> redo(state, selection));
         for (Gizmo.Mode mode : Gizmo.Mode.values()) {
             String label = switch (mode) {
                 case TRANSLATE -> state.gizmoMode == mode ? "[Move]" : "Move";
                 case ROTATE -> state.gizmoMode == mode ? "[Rotate]" : "Rotate";
                 case SCALE -> state.gizmoMode == mode ? "[Scale]" : "Scale";
             };
+            String tooltip = switch (mode) {
+                case TRANSLATE -> "Move gizmo (W) - drag an axis to move along it";
+                case ROTATE -> "Rotate gizmo (E) - drag a ring to rotate around it";
+                case SCALE -> "Scale gizmo (R) - drag an axis to scale along it";
+            };
             float width = mode == Gizmo.Mode.ROTATE ? 62 : 56;
-            if (ui.button("gizmo-" + mode.name().toLowerCase(), label,
-                    new UiRect(x, content.y(), width, UiContext.ROW_HEIGHT))) {
-                state.gizmoMode = mode;
-                state.status = switch (mode) {
-                    case TRANSLATE -> "Move gizmo (W)";
-                    case ROTATE -> "Rotate gizmo (E)";
-                    case SCALE -> "Scale gizmo (R)";
-                };
-            }
-            x += width + 6;
+            x = toolbarButton(ui, "gizmo-" + mode.name().toLowerCase(), label, tooltip,
+                    x, content.y(), width, () -> {
+                        state.gizmoMode = mode;
+                        state.status = switch (mode) {
+                            case TRANSLATE -> "Move gizmo (W)";
+                            case ROTATE -> "Rotate gizmo (E)";
+                            case SCALE -> "Scale gizmo (R)";
+                        };
+                    });
         }
-        if (ui.button("snap", "Snap " + formatSnap(state.snapStep),
-                new UiRect(x, content.y(), 82, UiContext.ROW_HEIGHT))) {
-            state.snapStep = nextSnapStep(state.snapStep);
-            state.status = "Grid snap " + formatSnap(state.snapStep) + " (hold Ctrl while dragging)";
-        }
-        x += 82 + 6;
+        x = toolbarButton(ui, "snap", "Snap " + formatSnap(state.snapStep),
+                "Grid snap step - hold Ctrl while dragging to snap", x, content.y(), 82, () -> {
+                    state.snapStep = nextSnapStep(state.snapStep);
+                    state.status = "Grid snap " + formatSnap(state.snapStep)
+                            + " (hold Ctrl while dragging)";
+                });
         if (state.recoveryAvailable) {
-            if (ui.button("restore-autosave", "Restore autosave",
-                    new UiRect(x, content.y(), 130, UiContext.ROW_HEIGHT))) {
-                state.pendingRecovery = true;
-            }
-            x += 130 + 6;
+            x = toolbarButton(ui, "restore-autosave", "Restore autosave",
+                    "Restore the autosave - the scene file is untouched until you save",
+                    x, content.y(), 130, () -> state.pendingRecovery = true);
         }
-        // "Play - Issue 13" only when it fits before the status:
-        // the toolbar is full at 1024px, and the status must stay readable.
-        float statusX = toolbar.right() - 8 - state.status.length() * 8;
-        float playWidth = 14 * 8;
-        if (x + playWidth < statusX - 8) {
-            ui.label("Play - Issue 13", x, content.y() + 4, UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
-            x += playWidth + 6;
-        }
+        // Play (Issue 13): the preview, not the disabled label
+        // Issue 11 left here. F5 does the same from the keyboard.
+        x = toolbarButton(ui, "play", "Play",
+                "Play (F5) - preview the game from the player start. Fixed camera, no walking yet.",
+                x, content.y(), 52, () -> startPlay(state));
         // Right-aligned status; long messages run off the right
         // edge rather than over the buttons.
+        float statusX = toolbar.right() - 8 - state.status.length() * 8;
         ui.label(state.status, Math.max(statusX, x + 8), content.y() + 4,
                 UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
         ui.endPanel();
@@ -972,7 +1144,9 @@ public final class EditorApp {
                                              EditorCamera camera, UiRect viewport) {
         // A dark chip behind the lines: grey text on the
         // light sky was barely readable in the first golden.
-        ui.fill(new UiRect(viewport.x() + 4, viewport.y() + 4, 430, 46),
+        // Playing adds a third line, so the chip grows.
+        ui.fill(new UiRect(viewport.x() + 4, viewport.y() + 4, 430,
+                        state.playMode.isEditing() ? 46 : 66),
                 UiContext.PANEL_TITLE_BG);
         ui.label(state.scene.name() + " - " + state.scene.entityCount() + " entities",
                 viewport.x() + 8, viewport.y() + 6, UiContext.TEXT_SIZE, UiContext.TEXT);
@@ -990,6 +1164,16 @@ public final class EditorApp {
                 + "  |  Undo: " + (undoLabel.isEmpty() ? "-" : truncate(undoLabel, 16))
                 + "  Redo: " + (redoLabel.isEmpty() ? "-" : truncate(redoLabel, 16));
         ui.label(line, viewport.x() + 8, viewport.y() + 26, UiContext.TEXT_SIZE, UiContext.TEXT);
+        if (!state.playMode.isEditing()) {
+            // The Play scope, where the player can see it: a
+            // preview, not a playable game — the camera is fixed
+            // and there is no walking yet (Issue 15).
+            String playLine = state.playMode.isPaused()
+                    ? "Paused - F5 resumes, Shift-F5 stops"
+                    : "Playing - preview, fixed camera - Shift-F5 stops";
+            ui.label(playLine, viewport.x() + 8, viewport.y() + 46,
+                    UiContext.TEXT_SIZE, UiContext.TEXT);
+        }
     }
 
     private static String truncate(String text, int maxLength) {
@@ -1368,6 +1552,8 @@ public final class EditorApp {
 
         /** Every mutation goes through this stack (Chapter 04 §4.5): 100 deep. */
         final UndoStack undoStack = new UndoStack();
+        /** Play mode (Chapter 04 §4.7): snapshot, playing, paused. */
+        final PlayMode playMode = new PlayMode();
         /** The autosave manager (5 minutes by default, from the config). */
         AutosaveManager autosave = new AutosaveManager(new SceneSerializer(),
                 Clock.systemDefaultZone(), AutosaveManager.DEFAULT_INTERVAL_MINUTES);

@@ -1,4 +1,4 @@
-# Editor (Phase 3b, Issue 12)
+# Editor (Phase 3c, Issue 13)
 
 Launch it with `./gradlew run --args="--editor"` (or `--editor
 <scene>` for a scene other than the default triangle). It is the
@@ -47,7 +47,8 @@ clamp so a region cannot collapse.
 - **Toolbar**: Save (Ctrl-S too — writes the scene and the
   editor sidecar), Add Cube / Sphere / Light / Empty (placed at
   the camera target), perspective/orthographic toggle, camera
-  speed slider. Play is shown disabled — it arrives in Issue 13.
+  speed slider. Play, Pause and Stop are in the toolbar too
+  (F5 / Shift-F5) — see "Play mode" below.
 - **Details panel**: editable (ADR 0009). One collapsible
   section per component (Transform first, then Name, then the
   rest alphabetically). Vec3 is three drag-to-scrub number
@@ -91,9 +92,45 @@ clamp so a region cannot collapse.
   `config/engine.json`; 0 disables it); on startup a
   newer autosave offers a "Restore autosave" button.
 
+## Play mode (Phase 3c, Issue 13)
+
+Play (F5 or the toolbar Play button) previews the game in the
+viewport: the scene is snapshotted in memory, the viewport
+switches to the game camera, and the game loop runs — the same
+scheduler the shipped game runs. Pause freezes the frame (dt
+is zero, rendering continues); Stop (Shift-F5 or the toolbar
+Stop button) restores the scene exactly as before Play — the
+scene file is byte-identical, and the undo history survives.
+
+**Play is a preview, not a playable game.** The game camera is
+fixed: it is the scene's main camera, or the documented
+default when the scene has none — except that a scene with no
+camera renders from its `PlayerStart` marker (an Empty named
+`PlayerStart`, position `(0, 0, 4)` in the worked example), so
+the preview starts at the spawn point. Walking arrives with
+input in Chapter 06 (Issue 15). There is no physics, audio or
+scripting system yet, so nothing in the scene moves, sounds or
+runs during Play; the overlay says so while playing.
+
+While playing, the Outliner and Details show a "Playing -
+Stop to edit" banner, the toolbar shows only Play/Pause/Stop,
+and no editing input, gizmo or save reaches the scene — a play
+session can never write a half-played scene to disk. A second
+Play is a no-op; Play with an empty scene, or Play twice, never
+crashes.
+
+**Tooltips.** Every toolbar button has a tooltip: hover it and
+the text appears in a chip at the bottom of the viewport. The
+Play tooltip states the scope ("preview the game from the
+player start. Fixed camera, no walking yet."). The worked
+example in Chapter 04 §4.8 — build a lit room (floor, walls,
+light, PlayerStart) and save it in under 10 minutes using only
+tooltips — is a manual test; the tooltips it needs are here,
+the timed run is still to be done (ADR 0010).
+
 ## What deliberately does not work yet
 
-- Play mode (Issue 13).
+- Walking in Play (Issue 15), physics, audio, scripting.
 - Full Chapter 08 screens/HUD (Issue 17).
 - Orthographic zoom: the wheel is a no-op in the orthographic
   view (ADR 0008).
