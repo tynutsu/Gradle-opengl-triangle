@@ -184,6 +184,12 @@ public final class SceneSerializer {
         Scene scene = new Scene(sceneName);
         scene.setEditorBlock(rootObject.get("editor"));
         scene.setFog(fog);
+        buildEntities(scene, parsed);
+        return scene;
+    }
+
+    /** Builds the parsed entities into a scene (shared by load and subtree restore). */
+    private void buildEntities(Scene scene, List<ParsedEntity> parsed) {
         for (ParsedEntity parsedEntity : parsed) {
             Entity entity = scene.createEntityWithId(parsedEntity.id, parsedEntity.name);
             if (parsedEntity.transform != null) {
@@ -214,7 +220,188 @@ public final class SceneSerializer {
                 scene.addUnknownComponent(entity, unknown.getKey(), unknown.getValue());
             }
         }
-        return scene;
+    }
+
+    /**
+     * Serialises one entity and its whole subtree (children,
+     * grandchildren, …) to a JSON array of entity nodes, in the
+     * same shape as the {@code "entities"} array of a scene file.
+     * The editor's delete command stores this, so undo restores
+     * the deleted entities exactly — same ids, same names, same
+     * components, same unknown data (Chapter 04 §4.5).
+     */
+    public String entityToJson(Scene scene, Entity entity) {
+        List<Entity> subtree = new ArrayList<>();
+        collectSubtree(scene, entity, subtree);
+        subtree.sort((a, b) -> Long.compare(a.id, b.id));
+        ArrayNode array = MAPPER.createArrayNode();
+        for (Entity member : subtree) {
+            array.add(entityNode(scene, member));
+        }
+        try {
+            return MAPPER.writeValueAsString(array);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to serialise entity '" + scene.nameOf(entity) + "'", e);
+        }
+    }
+
+    /**
+     * Restores entities serialised by {@link #entityToJson} into
+     * a scene, with their original ids and names, and returns the
+     * restored entities in id order. The snapshot must not collide
+     * with entities already in the scene (duplicate id or name),
+     * every parent must be inside the snapshot or already in the
+     * scene, and the restore must not create a parent cycle, a
+     * second main camera, or a light budget overflow — the same
+     * invariants a scene file load enforces, checked against the
+     * scene as it stands.
+     */
+    public List<Entity> restoreEntities(Scene scene, String json) throws SceneLoadException {
+        final JsonNode root;
+        try {
+            root = MAPPER.readTree(json);
+        } catch (IOException e) {
+            throw new SceneLoadException("Entity snapshot is not valid JSON: " + e.getMessage(), null);
+        }
+        if (root == null || !root.isArray()) {
+            throw new SceneLoadException("Entity snapshot must be a JSON array of entities", null);
+        }
+        Set<Long> seenIds = new HashSet<>();
+        Set<String> seenNames = new HashSet<>();
+        for (Entity existing : scene.entities()) {
+            seenIds.add(existing.id);
+            seenNames.add(scene.nameOf(existing));
+        }
+        List<ParsedEntity> parsed = new ArrayList<>();
+        for (JsonNode entityNode : root) {
+            parsed.add(parseEntity(entityNode, seenIds, seenNames));
+        }
+        Set<Long> parsedIds = new HashSet<>();
+        for (ParsedEntity entity : parsed) {
+            parsedIds.add(entity.id);
+        }
+        for (ParsedEntity entity : parsed) {
+            if (entity.parent != null) {
+                long parentId = entity.parent.parentEntityId();
+                if (!parsedIds.contains(parentId) && scene.getEntity(parentId) == null) {
+                    throw new SceneLoadException("Entity '" + entity.name + "' (id " + entity.id
+                            + "): parent entity " + parentId + " does not exist", null);
+                }
+            }
+        }
+        // A cycle inside the snapshot: walk each entity's parents
+        // and fail if an entity is its own ancestor.
+        for (ParsedEntity entity : parsed) {
+            Set<Long> ancestors = new HashSet<>();
+            long currentId = entity.id;
+            while (true) {
+                ParsedEntity current = null;
+                for (ParsedEntity candidate : parsed) {
+                    if (candidate.id == currentId) {
+                        current = candidate;
+                        break;
+                    }
+                }
+                if (current == null || current.parent == null) {
+                    break;
+                }
+                long parentId = current.parent.parentEntityId();
+                if (!ancestors.add(parentId)) {
+                    throw new SceneLoadException("Entity '" + entity.name + "' (id " + entity.id
+                            + "): parent cycle involving entity " + parentId, null);
+                }
+                if (parsedIds.contains(parentId)) {
+                    currentId = parentId;
+                } else {
+                    break;
+                }
+            }
+        }
+        for (ParsedEntity entity : parsed) {
+            if (entity.camera != null && entity.camera.isMain()) {
+                for (Entity existing : scene.entitiesWith(Camera.class)) {
+                    Camera existingCamera = scene.getComponent(existing, Camera.class);
+                    if (existingCamera != null && existingCamera.isMain()) {
+                        throw new SceneLoadException("Entity '" + entity.name + "' (id " + entity.id
+                                + "): the scene already has a main camera", null);
+                    }
+                }
+            }
+        }
+        int lights = scene.entitiesWith(Light.class).size();
+        for (ParsedEntity entity : parsed) {
+            if (entity.light != null) {
+                lights++;
+            }
+        }
+        if (lights > Light.MAX_LIGHTS) {
+            throw new SceneLoadException("Restoring these entities would exceed the light budget of "
+                    + Light.MAX_LIGHTS + " lights", null);
+        }
+        buildEntities(scene, parsed);
+        List<Entity> restored = new ArrayList<>();
+        for (ParsedEntity entity : parsed) {
+            restored.add(scene.getEntity(entity.id));
+        }
+        restored.sort((a, b) -> Long.compare(a.id, b.id));
+        return restored;
+    }
+
+    private void collectSubtree(Scene scene, Entity entity, List<Entity> out) {
+        out.add(entity);
+        for (Entity child : scene.childrenOf(entity)) {
+            collectSubtree(scene, child, out);
+        }
+    }
+
+    /** One entity as a JSON node, in the scene file's shape (shared by save and snapshot). */
+    private ObjectNode entityNode(Scene scene, Entity entity) {
+        ObjectNode entityNode = MAPPER.createObjectNode();
+        entityNode.put("id", entity.id);
+        entityNode.put("name", scene.nameOf(entity));
+        Map<String, JsonNode> components = new TreeMap<>();
+        Transform transform = scene.getComponent(entity, Transform.class);
+        if (transform != null) {
+            components.put("Transform", transformNode(transform, entity));
+        }
+        MeshRenderer meshRenderer = scene.getComponent(entity, MeshRenderer.class);
+        if (meshRenderer != null) {
+            components.put("MeshRenderer", meshRendererNode(meshRenderer));
+        }
+        Camera camera = scene.getComponent(entity, Camera.class);
+        if (camera != null) {
+            components.put("Camera", cameraNode(camera));
+        }
+        Light light = scene.getComponent(entity, Light.class);
+        if (light != null) {
+            components.put("Light", lightNode(light));
+        }
+        Parent parent = scene.getComponent(entity, Parent.class);
+        if (parent != null) {
+            ObjectNode parentNode = MAPPER.createObjectNode();
+            parentNode.put("parentId", parent.parentEntityId());
+            components.put("Parent", parentNode);
+        }
+        IrradianceProbe probe = scene.getComponent(entity, IrradianceProbe.class);
+        if (probe != null) {
+            components.put("IrradianceProbe", irradianceProbeNode(probe));
+        }
+        SpriteRenderer spriteRenderer = scene.getComponent(entity, SpriteRenderer.class);
+        if (spriteRenderer != null) {
+            components.put("SpriteRenderer", spriteRendererNode(spriteRenderer));
+        }
+        TextRenderer textRenderer = scene.getComponent(entity, TextRenderer.class);
+        if (textRenderer != null) {
+            components.put("TextRenderer", textRendererNode(textRenderer));
+        }
+        for (Map.Entry<String, JsonNode> unknown : scene.unknownComponents(entity).entrySet()) {
+            components.put(unknown.getKey(), unknown.getValue());
+        }
+        ObjectNode componentsNode = entityNode.putObject("components");
+        for (Map.Entry<String, JsonNode> component : components.entrySet()) {
+            componentsNode.set(component.getKey(), component.getValue());
+        }
+        return entityNode;
     }
 
     /**
@@ -233,51 +420,7 @@ public final class SceneSerializer {
         }
         ArrayNode entities = root.putArray("entities");
         for (Entity entity : scene.entities()) {
-            ObjectNode entityNode = entities.addObject();
-            entityNode.put("id", entity.id);
-            entityNode.put("name", scene.nameOf(entity));
-            Map<String, JsonNode> components = new TreeMap<>();
-            Transform transform = scene.getComponent(entity, Transform.class);
-            if (transform != null) {
-                components.put("Transform", transformNode(transform, entity));
-            }
-            MeshRenderer meshRenderer = scene.getComponent(entity, MeshRenderer.class);
-            if (meshRenderer != null) {
-                components.put("MeshRenderer", meshRendererNode(meshRenderer));
-            }
-            Camera camera = scene.getComponent(entity, Camera.class);
-            if (camera != null) {
-                components.put("Camera", cameraNode(camera));
-            }
-            Light light = scene.getComponent(entity, Light.class);
-            if (light != null) {
-                components.put("Light", lightNode(light));
-            }
-            Parent parent = scene.getComponent(entity, Parent.class);
-            if (parent != null) {
-                ObjectNode parentNode = MAPPER.createObjectNode();
-                parentNode.put("parentId", parent.parentEntityId());
-                components.put("Parent", parentNode);
-            }
-            IrradianceProbe probe = scene.getComponent(entity, IrradianceProbe.class);
-            if (probe != null) {
-                components.put("IrradianceProbe", irradianceProbeNode(probe));
-            }
-            SpriteRenderer spriteRenderer = scene.getComponent(entity, SpriteRenderer.class);
-            if (spriteRenderer != null) {
-                components.put("SpriteRenderer", spriteRendererNode(spriteRenderer));
-            }
-            TextRenderer textRenderer = scene.getComponent(entity, TextRenderer.class);
-            if (textRenderer != null) {
-                components.put("TextRenderer", textRendererNode(textRenderer));
-            }
-            for (Map.Entry<String, JsonNode> unknown : scene.unknownComponents(entity).entrySet()) {
-                components.put(unknown.getKey(), unknown.getValue());
-            }
-            ObjectNode componentsNode = entityNode.putObject("components");
-            for (Map.Entry<String, JsonNode> component : components.entrySet()) {
-                componentsNode.set(component.getKey(), component.getValue());
-            }
+            entities.add(entityNode(scene, entity));
         }
         if (scene.editorBlock() != null) {
             root.set("editor", scene.editorBlock());

@@ -90,6 +90,14 @@ public class EditorVisualTest {
             selection.select(scene.getEntity(1));
             EditorApp.EditorState state = new EditorApp.EditorState(scene,
                     Paths.get("assets/scenes/reference-pbr.scene.json"));
+            // The golden shows the real browser: the repo's asset
+            // database, rebuilt from the files on disk — never the
+            // local .assetdb.json, which is gitignored and can be
+            // stale on a checkout (a stale one once showed only
+            // scenes, and the golden failed on a fresh clone).
+            assets.AssetDatabase database = new assets.AssetDatabase(Paths.get("assets"));
+            database.rebuild();
+            state.database = database;
             EditorLayout.Regions regions = layout.regions(WIDTH, HEIGHT);
             UiContext ui = new UiContext();
             UiDrawList drawList = EditorApp.buildUi(ui, InputSnapshot.idle(), state,
@@ -124,8 +132,9 @@ public class EditorVisualTest {
         int[] detailsPixel = pixelAt(frame, 900, 300);
         assertClose(detailsPixel, new int[]{42, 45, 52, 255}, "details panel");
         // Viewport top: the reference scene's sky, light blue —
-        // nothing like the dark panel colours.
-        int[] viewportPixel = pixelAt(frame, 368, 60);
+        // nothing like the dark panel colours. Past the overlay
+        // chip (430 wide, top-left), so it reads the render.
+        int[] viewportPixel = pixelAt(frame, 600, 60);
         assertTrue(viewportPixel[2] > 150,
                 "Viewport top should be sky, got " + java.util.Arrays.toString(viewportPixel));
 

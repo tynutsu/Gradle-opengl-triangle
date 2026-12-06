@@ -1,4 +1,4 @@
-# Editor (Phase 3a, Issue 11)
+# Editor (Phase 3b, Issue 12)
 
 Launch it with `./gradlew run --args="--editor"` (or `--editor
 <scene>` for a scene other than the default triangle). It is the
@@ -48,15 +48,51 @@ clamp so a region cannot collapse.
   editor sidecar), Add Cube / Sphere / Light / Empty (placed at
   the camera target), perspective/orthographic toggle, camera
   speed slider. Play is shown disabled — it arrives in Issue 13.
-- **Details panel**: read-only in Phase 3a — the selected
-  entity's name and component list. Editing is Issue 12.
-- **Content browser**: read-only in Phase 3a — the asset list.
-  The grid and drag-to-viewport are Issue 12.
+- **Details panel**: editable (ADR 0009). One collapsible
+  section per component (Transform first, then Name, then the
+  rest alphabetically). Vec3 is three drag-to-scrub number
+  fields; colour is a swatch plus three linear fields plus a
+  hex field; asset ids are a text field plus a Pick button
+  (click it, then click a card in the content browser);
+  enums are dropdowns; booleans are checkboxes. Rename to a
+  taken name is refused; a zero scale is clamped to 0.0001
+  with a warning. Multi-select shows the Transform fields
+  the selection shares ("—" where they differ) and moves
+  every selected entity by the same delta. Add Component
+  adds a component (with defaults); Remove asks to confirm.
+- **Content browser**: a grid with folders, breadcrumb,
+  search, type and usage count per card, thumbnails in
+  `assets/.thumbnails/` (128×128, textures downscaled,
+  other types a coloured placeholder), Reimport for the
+  selected asset, double-click a scene to open it. Drag a
+  mesh or texture card onto the viewport to place it (a
+  texture places a sprite); drag a material onto the
+  viewport to apply it to the selected mesh; dragging onto
+  empty space places nothing. A thumbnail write never
+  triggers a re-import.
+- **Gizmos**: W/E/R switch move/rotate/scale; drag an axis
+  to move along it only (the centre square is a free move
+  in the camera plane). Hold Ctrl while dragging to snap
+  (0.5 m / 15°; the toolbar cycler changes the step).
+  X is red, Y green (up), Z blue. Escape cancels a drag.
+  A gizmo drag on a child of a rotated or scaled parent is
+  approximate — the Details panel's Position fields are
+  the exact route (ADR 0009).
+- **Undo, dirty flag, save prompt, autosave**: every
+  mutation is a command on a 100-deep undo stack
+  (Ctrl-Z / Ctrl-Y / Ctrl-Shift-Z, toolbar Undo/Redo
+  buttons, labels in the viewport overlay). One drag is
+  one undo entry. The toolbar title shows `*` while the
+  scene is dirty. Closing with unsaved changes — or
+  opening another scene — asks Save / Don't Save /
+  Cancel. A dirty scene is autosaved to
+  `.autosave/<name>.scene.json` at most once every 5
+  minutes (`editorAutosaveMinutes` in
+  `config/engine.json`; 0 disables it); on startup a
+  newer autosave offers a "Restore autosave" button.
 
 ## What deliberately does not work yet
 
-- Details editing, content-browser grid, gizmos, undo, autosave
-  and the save prompt (Issue 12).
 - Play mode (Issue 13).
 - Full Chapter 08 screens/HUD (Issue 17).
 - Orthographic zoom: the wheel is a no-op in the orthographic
@@ -64,13 +100,34 @@ clamp so a region cannot collapse.
 - High-DPI: the layout uses framebuffer pixels while GLFW
   reports the cursor in screen pixels; the two agree at scale 1
   and diverge otherwise (ADR 0008).
+- An expanded component section can overflow the 220 px
+  details panel — the MeshRenderer material row renders below
+  the panel's bottom edge (ui-minimal has no scrolling; the
+  button still works). See ADR 0009.
+- A gizmo drag on a child of a rotated or scaled parent is
+  approximate; use the Details panel's Position fields for
+  the exact value (ADR 0009).
 
 ## Tests
 
 - Unit: `UiContextTest`, `EditorLayoutTest`,
   `EditorCameraTest`, `EditorSelectionTest`,
-  `OutlinerModelTest`, `EditorPickerTest`, `EditorSidecarTest`.
-- Integration: `UiRendererIntegrationTest`.
+  `OutlinerModelTest`, `EditorPickerTest`, `EditorSidecarTest`,
+  `UndoStackTest`, `EditorCommandsTest`, `GizmoTest`,
+  `AutosaveManagerTest`, `ThumbnailCacheTest`,
+  `ContentBrowserModelTest`.
+- Integration: `UiRendererIntegrationTest`, `DetailsPanelTest`
+  (scrub, rename, typed value, multi-select, through real
+  frames), `EditorInteractionTest` (delete and undo-delete,
+  outliner reparent, gizmo drag, save prompt, content
+  browser), `ThumbnailWatcherTest` (a thumbnail write
+  triggers no re-import; a real asset change is reported).
+- Visual: `EditorVisualTest` — one editor frame against
+  `golden-editor-16x9.png`, plus point checks for the toolbar,
+  outliner and viewport. Regenerate with
+  `./gradlew testVisual -DupdateGolden=true` and review the image
+  before committing it. The test sets `state.database` so the
+  golden shows the real browser.
 - Visual: `EditorVisualTest` — one editor frame against
   `golden-editor-16x9.png`, plus point checks for the toolbar,
   outliner and viewport. Regenerate with

@@ -23,14 +23,15 @@ public final class EditorLayout {
     // editor golden, where they overlapped the overlay text).
     public static final float TOOLBAR_HEIGHT = 48;
     /** Default content-browser height. */
-    public static final float DEFAULT_BROWSER_HEIGHT = 160;
+    public static final float DEFAULT_BROWSER_HEIGHT = 140;
     /** Default right-column (outliner + details) width. */
     public static final float DEFAULT_RIGHT_WIDTH = 280;
     /** Default details-panel height (the rest of the column is the outliner). */
-    // 160: the details panel needs name + a few component lines
-    // + the Issue 12 hint (~140px); 240 starved the outliner,
-    // which at 576px tall then showed only 4 rows.
-    public static final float DEFAULT_DETAILS_HEIGHT = 160;
+    // 220: the Issue 12 details panel needs name + Transform
+    // (5 rows) + a collapsed header or two + the Add row (~7
+    // rows, 168px + title/padding); 200 spilled the Add row over
+    // the browser below. The browser gives back 20px (140).
+    public static final float DEFAULT_DETAILS_HEIGHT = 220;
     /** Splitter bar thickness, in pixels. */
     public static final float SPLITTER_THICKNESS = 8;
 

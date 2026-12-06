@@ -124,6 +124,16 @@ public interface RenderBackend {
         boolean shouldClose();
         /** Asks the window to close (the main loop exits at the next frame check). */
         void requestClose();
+
+        /**
+         * Sets the close flag directly — the editor's save prompt
+         * (Chapter 04 §4.5) needs to cancel a close the user
+         * started when the scene is dirty ("Cancel" aborts the
+         * close). Backends without a window leave the default:
+         * the flag is never set there in the first place.
+         */
+        default void setShouldClose(boolean shouldClose) {
+        }
         void setViewport(int x, int y, int width, int height);
         /**
          * The native window handle, for input only. The editor

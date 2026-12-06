@@ -41,6 +41,8 @@ public final class Config {
     public static final String DEFAULT_LOG_LEVEL = "INFO";
     /** Chapter 13 §13.4: hot reload is on in development, off in a shipped build. */
     public static final boolean DEFAULT_HOT_RELOAD = true;
+    /** Chapter 04 §4.5: the editor autosaves a dirty scene every 5 minutes (0 disables it). */
+    public static final int DEFAULT_EDITOR_AUTOSAVE_MINUTES = 5;
 
     private final Map<String, Object> values;
 
@@ -105,6 +107,11 @@ public final class Config {
     /** Whether the asset watcher runs (Chapter 13 §13.4): on in development, off in release. */
     public boolean hotReload() {
         return booleanValue("hotReload", DEFAULT_HOT_RELOAD);
+    }
+
+    /** How often, in minutes, the editor autosaves a dirty scene (Chapter 04 §4.5). */
+    public int editorAutosaveMinutes() {
+        return intValue("editorAutosaveMinutes", DEFAULT_EDITOR_AUTOSAVE_MINUTES);
     }
 
     /** Generic lookup: the stored value, or {@code fallback} if the key is absent or the wrong type. */
