@@ -26,6 +26,10 @@ config/user-settings.json
 assets/.assetdb.json
 assets/.thumbnails/
 
+# Phase 3b: autosaves are generated (Chapter 04 §4.5) — a
+# per-machine recovery copy, never committed.
+assets/scenes/.autosave/
+
 # The Gradle wrapper jar is the one jar that must be committed:
 # without it ./gradlew cannot run on a clean checkout.
 !gradle/wrapper/gradle-wrapper.jar

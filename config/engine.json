@@ -4,5 +4,6 @@
   "windowTitle": "Joy Application Tester",
   "vsync": true,
   "logLevel": "INFO",
-  "hotReload": true
+  "hotReload": true,
+  "editorAutosaveMinutes": 5
 }

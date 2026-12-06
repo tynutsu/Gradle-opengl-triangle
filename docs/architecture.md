@@ -19,7 +19,7 @@ caught in review, not a style preference.
 | `scene` | `Entity`, `Component`, `Scene`, `System`, `SystemScheduler`, `TransformSystem`, components (`Transform`, `Name`, `MeshRenderer`, `SpriteRenderer`, `TextRenderer`, `Parent`, `Camera`, `Light`), scene-level `Fog`, `CameraSystem`, `SceneSerializer`, `Vec3`, `Mat4` | `core` (logging only) + JDK + Jackson |
 | `renderEngine` | `PbrRenderer` (PBR, HDR post-processing, sprites, SDF text, lighting, shadows, fog, sky, IBL, culling, profiler), `SceneLighting`, `SceneSpriteRenderer`, `SceneTextRenderer`, `SdfFontAtlas`, `PostProcessor`, `ShadowCamera`, `Frustum`, `IrradianceMap`, `Mesh`, `MeshCache`, `Material`, `MaterialLibrary`, `TextureLoader`, `Srgb`, `Brdf`, `FrameProfiler`, `UiRenderer` (draws a `ui.minimal` draw list: quads + SDF text); legacy: `RenderManager` (window/context), `Renderer`, `Model`, `ShaderManager`, `ShaderProgram`, `PrimitiveMeshes` | `core`, `loader`, `scene` (the PBR renderer reads the scene; the legacy `Renderer` does not), `ui.minimal` (the draw list only — `ui.minimal` itself depends on nothing) |
 | `ui.minimal` | `UiContext` (button, slider, label, panel, text field — immediate-mode, pure logic), `UiInput`, `UiRect`, `UiDrawList` | Nothing (JDK only) |
-| `editor` | `EditorApp` (`--editor` entry point and loop), `EditorCamera` (orbit/pan/zoom-to-cursor, fly, focus), `EditorLayout` (five regions + splitters), `EditorSelection`, `OutlinerModel` (tree, search, reparent), `EditorPicker` (ray vs world bounds), `GlfwInputPoller`, `InputSnapshot` | `core`, `scene`, `renderEngine`, `assets`, `ui.minimal` |
+| `editor` | `EditorApp` (`--editor` entry point and loop), `EditorCamera` (orbit/pan/zoom-to-cursor, fly, focus), `EditorLayout` (five regions + splitters), `EditorSelection`, `OutlinerModel` (tree, search, reparent), `EditorPicker` (ray vs world bounds), `GlfwInputPoller`, `InputSnapshot`, `DetailsPanel` (per-component editing), `ContentBrowserModel` + `ContentBrowserView` (grid, Reimport, drag-to-viewport, pick mode), `Gizmo` (W/E/R, axis-constrained, snap), `EditorCommand` + `UndoStack` (100 deep) + commands (set property, create/delete, reparent, add/remove component, multi-move, composite), `AutosaveManager` (`.autosave/`, 5 min), `ThumbnailCache` (`assets/.thumbnails/`) | `core`, `scene`, `renderEngine`, `assets`, `ui.minimal` |
 | `loader` | `Loader` (VAOs/VBOs), `GpuResourceTracker` | `core` |
 | `assets` | `AssetDatabase`, `AssetWatcher`, `HotReloadService`, importers (`TextureImporter`, `AudioImporter`), `AssetRecord`, `AssetId`, `AssetType` | `core` (logging only) + JDK + Jackson |
 | `constants` | `AttributeList` (vertex attribute indices) | `core` |
@@ -46,9 +46,20 @@ outliner with search and reparent, and Save. It is built on
 `ui.minimal` (button, slider, label, panel, text field —
 pure logic, drawn by `renderEngine.UiRenderer` from a draw
 list) and renders the scene through the same `PbrRenderer` as
-the game, through the editor's own camera. The details panel
-and content browser are read-only regions here; editing them,
-gizmos, undo and play mode are Issues 12–13.
+the game, through the editor's own camera.
+
+## What exists today (Phase 3b)
+
+The editor's editing layer (Issue 12, `docs/editor.md`, ADR
+0009): an editable details panel (per-component sections,
+drag-to-scrub numbers, colour/asset pickers, pick mode), a
+content browser grid (folders, search, thumbnails,
+Reimport, double-click to open a scene, drag-to-viewport
+placement), gizmos (W/E/R, axis-constrained, Ctrl snap),
+and an undo stack where every mutation is a command (100
+deep, one entry per drag), with a dirty flag, a save prompt
+and a 5-minute autosave to `.autosave/`. Play mode is
+Issue 13.
 
 ## What exists today (Phase 2C)
 

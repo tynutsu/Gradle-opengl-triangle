@@ -83,6 +83,30 @@ public final class UiRenderer {
                         .multiply(Mat4.scale(new scene.Vec3(rect.width(), rect.height(), 1)));
                 backend.setMat4(rectProgram, "uModel", model.toArray());
                 backend.drawMesh(quad);
+            } else if (command instanceof UiDrawList.Line line) {
+                // A line is the same unit quad, rotated so its
+                // local x-axis runs along the line and centred on
+                // it: the shader's y is up, the UI's y is down,
+                // so the angle flips sign.
+                float dx = line.x2() - line.x1();
+                float dy = line.y2() - line.y1();
+                float length = (float) Math.sqrt(dx * dx + dy * dy);
+                if (length <= 0 || line.thickness() <= 0) {
+                    continue;
+                }
+                float angle = (float) Math.toDegrees(Math.atan2(-dy, dx));
+                float[] colour = argbToFloats(line.argb());
+                backend.setVec3(rectProgram, "uColour", colour[0], colour[1], colour[2]);
+                backend.setFloat(rectProgram, "uAlpha", colour[3]);
+                Mat4 model = Mat4.translation(
+                                new scene.Vec3(line.x1(), height - line.y1(), 0))
+                        .multiply(Mat4.rotationYXZ(new scene.Vec3(0, 0, angle)))
+                        .multiply(Mat4.translation(
+                                new scene.Vec3(0, -line.thickness() / 2, 0)))
+                        .multiply(Mat4.scale(
+                                new scene.Vec3(length, line.thickness(), 1)));
+                backend.setMat4(rectProgram, "uModel", model.toArray());
+                backend.drawMesh(quad);
             }
         }
 

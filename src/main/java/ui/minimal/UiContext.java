@@ -65,6 +65,37 @@ public final class UiContext {
     private String focusedTextField;
     private int openPanels;
 
+    /** Number-field drags in progress: id → where the drag started and what the value was. */
+    private final Map<String, NumberDrag> numberDrags = new HashMap<>();
+    /** Number fields being typed into: id → the text so far (seeded with the formatted value). */
+    private final Map<String, String> numberTexts = new HashMap<>();
+    /** The last parse error a number field reported, cleared when read. */
+    private final Map<String, String> numberErrors = new HashMap<>();
+    /** The dropdown open this frame, if any — only one at a time. */
+    private String openDropdown;
+    /** The option rects of the open dropdown, from the frame they were drawn. */
+    private final Map<String, java.util.List<UiRect>> dropdownOptions = new HashMap<>();
+    /** Popup commands deferred to the end of the frame, so they draw over later content. */
+    private final java.util.List<UiDrawList.Command> popupCommands = new java.util.ArrayList<>();
+
+    /** A drag-to-scrub number field in progress. */
+    private record NumberDrag(float startMouseX, float startValue, boolean moved) {
+    }
+
+    /**
+     * What a number field did this frame: the value to show, whether
+     * the user just finished an edit (drag released, or Enter in the
+     * text edit) — that is the frame the caller commits one undo
+     * command for — and a parse error to show in the status bar, if
+     * the typed text was not a number (the value then reverts).
+     */
+    public record NumberEdit(float value, boolean committed, String error) {
+    }
+
+    /** What a dropdown did this frame: the selected value, and whether the user just picked it. */
+    public record DropdownEdit(String value, boolean changed) {
+    }
+
     /** Starts a frame: clears the draw list and stores this frame's input. */
     public void beginFrame(UiInput input) {
         this.input = input;
@@ -84,7 +115,199 @@ public final class UiContext {
         if (input.leftReleased()) {
             pressed.clear();
         }
+        // Popup content (open dropdowns) draws last, over whatever
+        // was laid out after the widget that opened it.
+        for (UiDrawList.Command command : popupCommands) {
+            if (command instanceof UiDrawList.Rect rect) {
+                drawList.addRect(rect.x(), rect.y(), rect.width(), rect.height(), rect.argb());
+            } else if (command instanceof UiDrawList.Text text) {
+                drawList.addText(text.x(), text.y(), text.text(), text.sizePx(), text.argb());
+            } else if (command instanceof UiDrawList.Line line) {
+                drawList.addLine(line.x1(), line.y1(), line.x2(), line.y2(),
+                        line.thickness(), line.argb());
+            }
+        }
+        popupCommands.clear();
         return drawList;
+    }
+
+    /**
+     * A straight line, for the editor gizmo's axes (Chapter 04
+     * §4.3). Recorded, not drawn — the renderer turns it into a
+     * rotated quad.
+     */
+    public void line(float x1, float y1, float x2, float y2, float thickness, int argb) {
+        drawList.addLine(x1, y1, x2, y2, thickness, argb);
+    }
+
+    /**
+     * A checkbox: a {@code [x]} / {@code [ ]} box and a label.
+     * Returns the new value — toggled on the frame the mouse is
+     * released inside it, having been pressed inside it first.
+     */
+    public boolean checkbox(String id, String label, boolean value, UiRect rect) {
+        boolean clicked = button(id, value ? "[x] " + label : "[ ] " + label, rect);
+        return clicked ? !value : value;
+    }
+
+    /**
+     * A dropdown (Chapter 04 §4.4): a button showing the current
+     * value; clicking it opens the options below it, drawn over
+     * the content that follows. Clicking an option picks it
+     * (reported once, via {@code changed}); clicking anywhere
+     * else closes the list without picking. The options are the
+     * caller's strings, in order.
+     */
+    public DropdownEdit dropdown(String id, java.util.List<String> options, String selected,
+                                 UiRect rect) {
+        if (options == null || options.isEmpty()) {
+            throw new IllegalArgumentException("A dropdown needs at least one option");
+        }
+        String current = selected == null ? options.get(0) : selected;
+        if (!options.contains(current)) {
+            current = options.get(0);
+        }
+        boolean isOpen = id.equals(openDropdown);
+        // The option rects from the frame they were drawn: the
+        // click that picks an option lands a frame after the list
+        // opened, so the test must use last frame's rects.
+        java.util.List<UiRect> optionRects = dropdownOptions.getOrDefault(id, java.util.List.of());
+        if (isOpen && input.leftClicked()) {
+            for (int index = 0; index < optionRects.size() && index < options.size(); index++) {
+                if (optionRects.get(index).contains(input.mouseX(), input.mouseY())) {
+                    openDropdown = null;
+                    dropdownOptions.remove(id);
+                    return new DropdownEdit(options.get(index), true);
+                }
+            }
+            if (!rect.contains(input.mouseX(), input.mouseY())) {
+                openDropdown = null;
+                dropdownOptions.remove(id);
+                isOpen = false;
+            }
+        }
+        if (button(id, current + "  v", rect)) {
+            openDropdown = isOpen ? null : id;
+            isOpen = !isOpen;
+        }
+        if (isOpen) {
+            java.util.List<UiRect> rects = new java.util.ArrayList<>();
+            for (int index = 0; index < options.size(); index++) {
+                UiRect option = new UiRect(rect.x(), rect.y() + (index + 1) * ROW_HEIGHT,
+                        rect.width(), ROW_HEIGHT);
+                rects.add(option);
+                popupCommands.add(new UiDrawList.Rect(option.x(), option.y(),
+                        option.width(), option.height(),
+                        options.get(index).equals(current) ? BUTTON_ACTIVE_BG : BUTTON_BG));
+                popupCommands.add(new UiDrawList.Text(option.x() + PADDING,
+                        option.y() + (ROW_HEIGHT - TEXT_SIZE) / 2,
+                        options.get(index), TEXT_SIZE, TEXT));
+            }
+            dropdownOptions.put(id, rects);
+        } else {
+            dropdownOptions.remove(id);
+        }
+        return new DropdownEdit(current, false);
+    }
+
+    /**
+     * A number field with drag-to-scrub (Chapter 04 §4.4 — the
+     * single most productivity-relevant editor control): drag left
+     * or right to change the value by {@code step} per pixel, or
+     * click without dragging to type a value. Dragging updates the
+     * value live; {@code committed} is true only on the frame the
+     * drag is released or Enter is pressed — that is the frame the
+     * caller commits one undo command for. A typed value that is
+     * not a number reverts to the passed-in value with an error
+     * for the status bar; Escape cancels the text edit.
+     */
+    public NumberEdit numberField(String id, String label, float value, float step, UiRect rect) {
+        float shown = value;
+        boolean committed = false;
+        String error = null;
+        boolean focused = id.equals(focusedTextField);
+        if (focused) {
+            String text = numberTexts.getOrDefault(id, formatNumber(value));
+            StringBuilder edited = new StringBuilder(text);
+            for (String key : input.keysPressed()) {
+                if (key.equals("BACKSPACE") && edited.length() > 0) {
+                    edited.deleteCharAt(edited.length() - 1);
+                }
+            }
+            if (!input.typedText().isEmpty()) {
+                edited.append(input.typedText());
+            }
+            boolean commit = input.keysPressed().contains("ENTER")
+                    || (input.leftClicked() && !rect.contains(input.mouseX(), input.mouseY()));
+            boolean cancel = input.keysPressed().contains("ESCAPE");
+            if (commit || cancel) {
+                if (!cancel) {
+                    try {
+                        shown = Float.parseFloat(edited.toString().trim());
+                        committed = true;
+                    } catch (NumberFormatException e) {
+                        error = "Not a number: '" + edited + "' - kept " + formatNumber(value);
+                    }
+                }
+                focusedTextField = null;
+                numberTexts.remove(id);
+                focused = false;
+            } else {
+                numberTexts.put(id, edited.toString());
+            }
+        } else {
+            NumberDrag drag = numberDrags.get(id);
+            boolean hovered = rect.contains(input.mouseX(), input.mouseY());
+            if (drag == null && hovered && input.leftClicked()) {
+                drag = new NumberDrag(input.mouseX(), value, false);
+                numberDrags.put(id, drag);
+            }
+            if (drag != null) {
+                float dx = input.mouseX() - drag.startMouseX();
+                boolean moved = drag.moved() || Math.abs(dx) > 3;
+                shown = drag.startValue() + dx * step;
+                if (input.leftReleased()) {
+                    numberDrags.remove(id);
+                    if (moved) {
+                        committed = true;
+                    } else {
+                        // Clicked without dragging: type a value.
+                        focusedTextField = id;
+                        numberTexts.put(id, formatNumber(value));
+                        focused = true;
+                    }
+                } else if (moved) {
+                    numberDrags.put(id, new NumberDrag(drag.startMouseX(), drag.startValue(), true));
+                }
+            }
+        }
+        drawList.addText(rect.x(), rect.y() + (rect.height() - TEXT_SIZE) / 2,
+                label, TEXT_SIZE, TEXT);
+        float labelWidth = Math.min(rect.width() * 0.4f, 120);
+        UiRect field = new UiRect(rect.x() + labelWidth, rect.y(),
+                Math.max(0, rect.width() - labelWidth), rect.height());
+        drawList.addRect(field.x(), field.y(), field.width(), field.height(),
+                focused ? TEXT_FIELD_BG : SLIDER_TRACK_BG);
+        String text = focused ? numberTexts.getOrDefault(id, formatNumber(value)) + "|"
+                : formatNumber(shown);
+        drawList.addText(field.x() + 4, field.y() + (field.height() - TEXT_SIZE) / 2,
+                text, TEXT_SIZE, TEXT);
+        return new NumberEdit(shown, committed, error);
+    }
+
+    /** Formats a number field value: up to 3 decimals, trailing zeros trimmed. */
+    static String formatNumber(float value) {
+        if (value == (long) value) {
+            return Long.toString((long) value);
+        }
+        String text = String.format(java.util.Locale.ROOT, "%.3f", value);
+        while (text.endsWith("0")) {
+            text = text.substring(0, text.length() - 1);
+        }
+        if (text.endsWith(".")) {
+            text = text.substring(0, text.length() - 1);
+        }
+        return text;
     }
 
     /**
@@ -208,7 +431,18 @@ public final class UiContext {
         String current = value == null ? "" : value;
         boolean hovered = rect.contains(input.mouseX(), input.mouseY());
         if (input.leftClicked()) {
-            focusedTextField = hovered ? id : null;
+            // Only this field may change the focus, and only in
+            // its own favour: the old "hovered ? id : null" let
+            // every text field built after the clicked one steal
+            // the focus back, so only the last field built in a
+            // frame (the browser search) could ever be focused.
+            // A click on this field focuses it; a click elsewhere
+            // unfocuses it only if it was the focused one.
+            if (hovered) {
+                focusedTextField = id;
+            } else if (id.equals(focusedTextField)) {
+                focusedTextField = null;
+            }
         }
         boolean focused = id.equals(focusedTextField);
         if (focused) {
@@ -224,8 +458,15 @@ public final class UiContext {
             if (input.keysPressed().contains("ENTER") || input.keysPressed().contains("ESCAPE")) {
                 focusedTextField = null;
                 focused = false;
+                // Escape cancels: the caller sees the original
+                // value, so a cancelled edit never looks like a
+                // commit. Enter keeps the edited text.
+                if (!input.keysPressed().contains("ESCAPE")) {
+                    current = edited.toString();
+                }
+            } else {
+                current = edited.toString();
             }
-            current = edited.toString();
         }
         drawList.addRect(rect.x(), rect.y(), rect.width(), rect.height(), TEXT_FIELD_BG);
         if (focused) {

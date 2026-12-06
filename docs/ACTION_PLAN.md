@@ -831,16 +831,16 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement the details panel
-- [ ] Implement the content browser with Reimport
-- [ ] Implement gizmos with axis constraints and snapping
-- [ ] Implement `EditorCommand` + `UndoStack`, dirty flag and autosave
+- [x] Implement the details panel
+- [x] Implement the content browser with Reimport
+- [x] Implement gizmos with axis constraints and snapping
+- [x] Implement `EditorCommand` + `UndoStack`, dirty flag and autosave
 
 ### Acceptance Criteria
 
-- [ ] Undo/redo covers every mutation; no crash on delete-selected, undo-delete, self-reparent
-- [ ] A thumbnail write does not trigger a re-import loop
-- [ ] All previous tests still pass
+- [x] Undo/redo covers every mutation; no crash on delete-selected, undo-delete, self-reparent
+- [x] A thumbnail write does not trigger a re-import loop
+- [x] All previous tests still pass
 
 ### Definition of Done
 

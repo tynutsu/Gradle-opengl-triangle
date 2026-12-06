@@ -112,6 +112,68 @@ public final class Mat4 {
     }
 
     /**
+     * Rotation about an arbitrary axis (Rodrigues' formula), in
+     * degrees — what the editor's rotate gizmo needs (Chapter 04
+     * §4.3): a drag rotates the selection about a world axis, and
+     * the result is folded back into the YXZ Euler angles with
+     * {@link #toEulerYXZ()}.
+     */
+    public static Mat4 rotationAxis(Vec3 axis, float angleDegrees) {
+        Vec3 unit = axis.normalised();
+        float angle = (float) Math.toRadians(angleDegrees);
+        float cos = (float) Math.cos(angle);
+        float sin = (float) Math.sin(angle);
+        float x = unit.x();
+        float y = unit.y();
+        float z = unit.z();
+        // R = cos·I + sin·[axis]x + (1 − cos)·axis·axisᵀ, column by column.
+        float[] m = new float[16];
+        m[0] = cos + x * x * (1 - cos);
+        m[1] = y * x * (1 - cos) + z * sin;
+        m[2] = z * x * (1 - cos) - y * sin;
+        m[3] = 0;
+        m[4] = x * y * (1 - cos) - z * sin;
+        m[5] = cos + y * y * (1 - cos);
+        m[6] = z * y * (1 - cos) + x * sin;
+        m[7] = 0;
+        m[8] = x * z * (1 - cos) + y * sin;
+        m[9] = y * z * (1 - cos) - x * sin;
+        m[10] = cos + z * z * (1 - cos);
+        m[11] = 0;
+        m[12] = 0;
+        m[13] = 0;
+        m[14] = 0;
+        m[15] = 1;
+        return new Mat4(m);
+    }
+
+    /**
+     * The YXZ Euler angles (degrees, in the {@link Transform}
+     * convention: x = pitch, y = yaw, z = roll) of this matrix's
+     * rotation part — the inverse of {@link #rotationYXZ}. At the
+     * gimbal lock (pitch ±90°) the roll is set to 0 and the yaw
+     * takes the combined angle, so the result is always defined.
+     */
+    public Vec3 toEulerYXZ() {
+        float[] m = values;
+        float sinPitch = -m[9];
+        float pitch = (float) Math.toDegrees(Math.asin(Math.max(-1, Math.min(1, sinPitch))));
+        float cosPitch = (float) Math.cos(Math.toRadians(pitch));
+        float yaw;
+        float roll;
+        if (Math.abs(cosPitch) < 1e-4f) {
+            // Gimbal lock: yaw and roll share one degree of
+            // freedom; keep the roll at 0 and put it all in yaw.
+            roll = 0;
+            yaw = (float) Math.toDegrees(Math.atan2(-m[2], m[0]));
+        } else {
+            yaw = (float) Math.toDegrees(Math.atan2(m[8], m[10]));
+            roll = (float) Math.toDegrees(Math.atan2(m[1], m[5]));
+        }
+        return new Vec3(pitch, yaw, roll);
+    }
+
+    /**
      * The local transform matrix {@code T * R * S}: translate, then
      * rotate (YXZ), then scale — the plan's world-matrix rule
      * (Chapter 02 §2.3.3).
@@ -247,6 +309,24 @@ public final class Mat4 {
                 m[0] * direction.x() + m[4] * direction.y() + m[8] * direction.z(),
                 m[1] * direction.x() + m[5] * direction.y() + m[9] * direction.z(),
                 m[2] * direction.x() + m[6] * direction.y() + m[10] * direction.z());
+    }
+
+    /**
+     * Transforms a point (w = 1) by this matrix and returns the
+     * full clip-space result {@code [x, y, z, w]} — the projection
+     * step the editor gizmo needs to draw in screen space
+     * (Chapter 04 §4.3). Unlike {@link #transformPoint}, the w
+     * component is kept, so the caller can do the perspective
+     * divide itself and tell a point behind the camera (w ≤ 0)
+     * from one in front of it.
+     */
+    public float[] transformClip(Vec3 point) {
+        float[] m = values;
+        return new float[]{
+                m[0] * point.x() + m[4] * point.y() + m[8] * point.z() + m[12],
+                m[1] * point.x() + m[5] * point.y() + m[9] * point.z() + m[13],
+                m[2] * point.x() + m[6] * point.y() + m[10] * point.z() + m[14],
+                m[3] * point.x() + m[7] * point.y() + m[11] * point.z() + m[15]};
     }
 
     /** Transforms a point (w = 1) by this matrix. */

@@ -3,8 +3,14 @@ package editor;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +27,6 @@ import core.render.DesktopGlBackend;
 import core.render.RenderBackend;
 import renderEngine.PbrRenderer;
 import renderEngine.UiRenderer;
-import scene.Camera;
 import scene.Entity;
 import scene.Light;
 import scene.MeshRenderer;
@@ -42,20 +47,24 @@ import ui.minimal.UiRect;
  * The editor application (Chapter 04): the same program, launched
  * with {@code --editor}, opens a window where a level can be built
  * visually - five regions, an orbit camera, picking, multi-select,
- * an outliner with search and reparent - and saved, with no
- * hand-written JSON and no restart.
+ * an outliner with search and reparent, a details panel that edits
+ * every component, a content browser with drag-to-viewport, gizmos,
+ * and undo for every mutation - and saved, with no hand-written
+ * JSON and no restart.
  *
  * <p>The loop is Main's loop with the editor in the middle: read
- * input → update camera/selection/outliner → render the scene
+ * input → update camera/selection/outliner/gizmo → render the scene
  * through the editor camera → draw the UI over it → swap. The
  * scene renders through the same {@link PbrRenderer} as the game,
  * so what you see in the editor is what you play.
  *
- * <p>Phase 3a scope, kept honestly: the details panel and the
- * content browser are regions with read-only content here —
- * editing them is Issue 12. Play mode is Issue 13 (the toolbar
- * shows it disabled, not faked). Undo is Issue 12, so Delete
- * deletes immediately.
+ * <p>Phase 3b scope, kept honestly: play mode is Issue 13 (the
+ * toolbar shows it disabled, not faked). The material editor is a
+ * stretch with no owner. Gizmo drags move entities in world
+ * space, applied to their local transform — exact for root
+ * entities and children of unrotated parents; a child of a
+ * rotated parent is placed approximately, and the Details panel's
+ * Position fields are the exact route for those (see ADR 0009).
  */
 public final class EditorApp {
 
@@ -73,6 +82,8 @@ public final class EditorApp {
     /** Outliner row layout: "[M]" icon width, then the eye toggle width, then the name. */
     private static final float ROW_ICON_WIDTH = 28;
     private static final float ROW_EYE_WIDTH = 18;
+    /** A browser drag shorter than this is a click, not a drag. */
+    private static final float DRAG_MIN_PIXELS = 4;
 
     /** True once the window exists and until it is closed - tests poll this, as with Main. */
     private static volatile boolean displayCreated;
@@ -144,6 +155,18 @@ public final class EditorApp {
 
         EditorState state = new EditorState(scene, scenePath);
         state.database = database;
+        state.autosave = new AutosaveManager(new SceneSerializer(), Clock.systemDefaultZone(),
+                config.editorAutosaveMinutes());
+        try {
+            if (AutosaveManager.autosaveNewerThanScene(scenePath)) {
+                state.recoveryAvailable = true;
+                state.status = "An autosave is newer than the saved scene"
+                        + " - Restore autosave in the toolbar";
+                LOGGER.info("A newer autosave exists for {}", scenePath);
+            }
+        } catch (IOException e) {
+            LOGGER.warn("Could not check for an autosave: {}", e.getMessage());
+        }
         long startedAtMillis = System.currentTimeMillis();
         long frames = 0;
         long lastFrameNanos = System.nanoTime();
@@ -156,22 +179,57 @@ public final class EditorApp {
             int framebufferHeight = Math.max(1, currentContext.framebufferHeight());
             EditorLayout.Regions regions = layout.regions(framebufferWidth, framebufferHeight);
 
-            // Transforms first: picking and focus read the cached
-            // world matrices, which the scheduler recomputes - input
-            // handled before this would pick against last frame's
-            // (or, on the first frame, identity) matrices.
-            scheduler.update(scene, dtSeconds);
+            // Closing with unsaved changes asks first: the close
+            // is cancelled and the prompt is shown instead. Once
+            // the user has answered (Save / Don't Save), the loop
+            // is allowed to exit.
+            if (currentContext.shouldClose() && !state.closing) {
+                if (state.savePrompt != SavePrompt.NONE) {
+                    currentContext.setShouldClose(false);
+                } else if (state.dirty) {
+                    currentContext.setShouldClose(false);
+                    state.savePrompt = SavePrompt.CLOSE;
+                    state.status = "Unsaved changes - save before closing?";
+                }
+            }
+
+            // Transforms first: picking, the gizmo and focus read
+            // the cached world matrices, which the scheduler
+            // recomputes - input handled before this would pick
+            // against last frame's (or, on the first frame,
+            // identity) matrices.
+            scheduler.update(state.scene, dtSeconds);
             handleInput(input, dtSeconds, state, camera, layout, selection, regions,
-                    framebufferWidth, framebufferHeight);
+                    framebufferWidth, framebufferHeight, ui.focusedTextField());
+            tickAutosave(state);
 
             UiDrawList drawList = buildUi(ui, input, state, selection, camera, regions);
+            if (state.pendingRecovery) {
+                state.pendingRecovery = false;
+                restoreAutosave(state, selection, camera, renderer);
+            }
+            if (state.pendingSceneOpen != null && state.savePrompt == SavePrompt.NONE) {
+                Path target = state.pendingSceneOpen;
+                state.pendingSceneOpen = null;
+                openScene(state, selection, camera, renderer, target);
+            }
+            if (state.closing) {
+                currentContext.requestClose();
+            }
             float aspect = regions.viewport().width() / Math.max(1, regions.viewport().height());
-            renderer.render(scene, currentContext, camera.resolvedCamera(aspect), aspect);
+            renderer.render(state.scene, currentContext, camera.resolvedCamera(aspect), aspect);
             uiRenderer.render(drawList, framebufferWidth, framebufferHeight);
             currentContext.swapBuffers();
             frames++;
         }
 
+        // The scene on disk is either saved or deliberately
+        // discarded, so the autosave has served its purpose.
+        try {
+            AutosaveManager.discard(scenePath);
+        } catch (IOException e) {
+            LOGGER.warn("Could not discard the autosave for {}: {}", scenePath, e.getMessage());
+        }
         renderer.clear();
         uiRenderer.clear();
         currentContext.close();
@@ -192,11 +250,137 @@ public final class EditorApp {
         return DEFAULT_SCENE;
     }
 
-    /** One frame of editor input: splitters, camera keys, picking, outliner, shortcuts. */
-    private static void handleInput(InputSnapshot input, float dtSeconds, EditorState state,
-                                    EditorCamera camera, EditorLayout layout, EditorSelection selection,
-                                    EditorLayout.Regions regions, int windowWidth, int windowHeight) {
+    /** The save prompt's reason: closing the editor, or opening another scene. */
+    enum SavePrompt {
+        NONE, CLOSE, OPEN
+    }
+
+    /**
+     * Asks to open a scene: when the current scene is dirty the
+     * save prompt is shown first (the open waits for the answer);
+     * otherwise the open is queued for the end of this frame.
+     * Package-visible so the content browser can call it.
+     */
+    static void requestOpenScene(EditorState state, Path scenePath) {
+        if (state.savePrompt != SavePrompt.NONE) {
+            return;
+        }
+        state.pendingSceneOpen = scenePath;
+        if (state.dirty) {
+            state.savePrompt = SavePrompt.OPEN;
+            state.status = "Unsaved changes - save before opening "
+                    + scenePath.getFileName() + "?";
+        }
+    }
+
+    /** One autosave tick: a dirty scene is written at most once per interval. */
+    private static void tickAutosave(EditorState state) {
+        try {
+            state.autosave.maybeAutosave(state.scene, state.scenePath, state.dirty)
+                    .ifPresent(path -> LOGGER.info("Autosaved scene to {}", path));
+        } catch (IOException e) {
+            LOGGER.warn("Autosave failed: {}", e.getMessage());
+        }
+    }
+
+    /** Opens a scene, replacing the editor's scene, selection and undo history. */
+    private static void openScene(EditorState state, EditorSelection selection, EditorCamera camera,
+                                  PbrRenderer renderer, Path target) {
+        try {
+            Scene next = new SceneSerializer().load(target);
+            swapScene(state, selection, camera, renderer, next, target);
+            state.status = "Opened " + target.getFileName();
+            LOGGER.info("Opened scene '{}' from {}", next.name(), target);
+        } catch (SceneLoadException e) {
+            state.status = "Could not open " + target.getFileName() + ": " + e.getMessage();
+            LOGGER.warn("Could not open {}: {}", target, e.getMessage());
+        }
+    }
+
+    /** Restores the autosave as the working scene (the file on disk is untouched). */
+    private static void restoreAutosave(EditorState state, EditorSelection selection,
+                                        EditorCamera camera, PbrRenderer renderer) {
+        try {
+            Scene next = state.autosave.loadAutosave(state.scenePath);
+            swapScene(state, selection, camera, renderer, next, state.scenePath);
+            state.recoveryAvailable = false;
+            state.dirty = true;
+            state.status = "Restored autosave - Save to keep it";
+            LOGGER.info("Restored autosave for {}", state.scenePath);
+        } catch (SceneLoadException e) {
+            state.recoveryAvailable = false;
+            state.status = "Autosave could not be loaded: " + e.getMessage();
+            LOGGER.warn("Autosave for {} could not be loaded: {}", state.scenePath, e.getMessage());
+        }
+    }
+
+    /**
+     * Swaps the working scene: selection, undo history, pick and
+     * drag state are all for the old scene, so they are cleared;
+     * the camera takes the new scene's sidecar (or the default
+     * view when it has none). The renderer preloads the new scene.
+     */
+    private static void swapScene(EditorState state, EditorSelection selection, EditorCamera camera,
+                                  PbrRenderer renderer, Scene next, Path nextPath) {
+        state.scene = next;
+        state.scenePath = nextPath;
+        selection.clear();
+        state.undoStack.clear();
+        state.dirty = false;
+        state.pickField = null;
+        state.browserSelected = null;
+        state.browserDragAsset = null;
+        state.browserFolder = "";
+        state.collapsedSections.clear();
+        state.scrubBefore.clear();
+        state.textEditBefore.clear();
+        state.textEditText.clear();
+        state.multiBase.clear();
+        state.removeArmed = null;
+        state.addComponentChoice = null;
+        state.gizmoDrag = null;
+        state.hoveredAxis = Gizmo.Axis.NONE;
+        camera.reset();
+        camera.fromJson(next.editorBlock());
+        renderer.preload(next);
+        try {
+            state.recoveryAvailable = AutosaveManager.autosaveNewerThanScene(nextPath);
+        } catch (IOException e) {
+            state.recoveryAvailable = false;
+        }
+    }
+
+    /**
+     * One frame of editor input: splitters, camera keys, picking,
+     * outliner, gizmo, shortcuts. Package-visible for tests, which
+     * drive the editor without a window.
+     *
+     * @param focusedTextField the text field focused last frame, or null — while one is
+     *                         focused the single-key shortcuts are typing, not commands.
+     */
+    static void handleInput(InputSnapshot input, float dtSeconds, EditorState state,
+                            EditorCamera camera, EditorLayout layout, EditorSelection selection,
+                            EditorLayout.Regions regions, int windowWidth, int windowHeight,
+                            String focusedTextField) {
+        // The save prompt owns the frame: nothing behind it acts.
+        if (state.savePrompt != SavePrompt.NONE) {
+            return;
+        }
         Scene scene = state.scene;
+        boolean typing = focusedTextField != null;
+
+        if (input.keysPressed().contains("ESCAPE")) {
+            if (state.pickField != null) {
+                state.pickField = null;
+                state.status = "Pick cancelled";
+                return;
+            }
+            if (state.gizmoDrag != null) {
+                cancelGizmoDrag(state);
+                return;
+            }
+        }
+
         if (state.activeSplitter != null) {
             if (input.leftDown()) {
                 layout.dragSplitter(state.activeSplitter, input.mouseX(), input.mouseY(),
@@ -211,6 +395,23 @@ public final class EditorApp {
 
         camera.update(input, dtSeconds, regions.viewport());
 
+        if (!typing) {
+            handleShortcuts(input, state, camera, selection);
+        }
+        if (input.keysPressed().contains("S") && input.ctrlDown()) {
+            save(state, camera);
+        }
+
+        handleGizmoInput(input, state, camera, selection, regions);
+        handleOutlinerInput(input, state, selection, regions);
+        handleBrowserDrop(input, state, selection, camera, regions);
+        handleViewportClick(input, state, camera, selection, regions);
+    }
+
+    /** Single-key shortcuts — never while a text field is focused (then they are typing). */
+    private static void handleShortcuts(InputSnapshot input, EditorState state,
+                                        EditorCamera camera, EditorSelection selection) {
+        Scene scene = state.scene;
         if (input.keysPressed().contains("HOME")) {
             state.status = "Default view";
         }
@@ -222,20 +423,244 @@ public final class EditorApp {
             selection.selectAll(scene);
             state.status = selection.size() + " entities selected";
         }
+        if (input.keysPressed().contains("W") && !input.rightDown()) {
+            state.gizmoMode = Gizmo.Mode.TRANSLATE;
+            state.status = "Move gizmo (W)";
+        }
+        if (input.keysPressed().contains("E") && !input.rightDown()) {
+            state.gizmoMode = Gizmo.Mode.ROTATE;
+            state.status = "Rotate gizmo (E)";
+        }
+        if (input.keysPressed().contains("R") && !input.rightDown()) {
+            state.gizmoMode = Gizmo.Mode.SCALE;
+            state.status = "Scale gizmo (R)";
+        }
+        if (input.keysPressed().contains("Z") && input.ctrlDown() && !input.shiftDown()) {
+            undo(state, selection);
+        }
+        if ((input.keysPressed().contains("Y") && input.ctrlDown())
+                || (input.keysPressed().contains("Z") && input.ctrlDown() && input.shiftDown())) {
+            redo(state, selection);
+        }
         if (input.keysPressed().contains("DELETE") && !selection.isEmpty()) {
-            deleteSelection(selection, scene);
-            state.dirty = true;
-            state.status = "Deleted selection (undo arrives in Issue 12)";
+            deleteSelection(state, selection);
         }
-        if (input.keysPressed().contains("S") && input.ctrlDown()) {
-            save(state, camera);
-        }
-
-        handleOutlinerInput(input, state, selection, regions);
-        handleViewportClick(input, state, camera, selection, regions);
     }
 
-    /** Outliner clicks: eye toggles, row select, drag-to-reparent. */
+    /** Undoes one command; a failure is a status message, never a crash. */
+    private static void undo(EditorState state, EditorSelection selection) {
+        if (!state.undoStack.canUndo()) {
+            state.status = "Nothing to undo";
+            return;
+        }
+        String label = state.undoStack.undoLabel();
+        try {
+            state.undoStack.undo();
+            state.dirty = true;
+            state.status = "Undid " + label;
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            state.status = "Undo failed: " + e.getMessage();
+        }
+        pruneSelection(selection, state.scene);
+    }
+
+    /** Redoes one undone command; a failure is a status message, never a crash. */
+    private static void redo(EditorState state, EditorSelection selection) {
+        if (!state.undoStack.canRedo()) {
+            state.status = "Nothing to redo";
+            return;
+        }
+        String label = state.undoStack.redoLabel();
+        try {
+            state.undoStack.redo();
+            state.dirty = true;
+            state.status = "Redid " + label;
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            state.status = "Redo failed: " + e.getMessage();
+        }
+        pruneSelection(selection, state.scene);
+    }
+
+    /** Drops entities the scene no longer has from the selection (after undo/redo). */
+    private static void pruneSelection(EditorSelection selection, Scene scene) {
+        List<Entity> gone = new ArrayList<>();
+        for (Entity entity : selection.entities()) {
+            if (scene.getEntity(entity.id) == null) {
+                gone.add(entity);
+            }
+        }
+        for (Entity entity : gone) {
+            selection.remove(entity);
+        }
+    }
+
+    /** Deletes the selection as one undo step (a parent's snapshot covers its subtree). */
+    private static void deleteSelection(EditorState state, EditorSelection selection) {
+        List<Entity> topmost = topmostEntities(state.scene, selection.entities());
+        if (topmost.isEmpty()) {
+            return;
+        }
+        List<EditorCommand> deletes = new ArrayList<>();
+        for (Entity entity : topmost) {
+            deletes.add(new DeleteEntityCommand(state.scene, entity));
+        }
+        String label = topmost.size() == 1
+                ? "Delete " + state.scene.nameOf(topmost.get(0))
+                : "Delete " + topmost.size() + " entities";
+        try {
+            state.undoStack.execute(new CompositeCommand(deletes, label));
+            selection.clear();
+            state.dirty = true;
+            state.status = label;
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            state.status = "Delete failed: " + e.getMessage();
+        }
+    }
+
+    /** The selected entities with no selected ancestor — deleting a parent deletes its subtree. */
+    private static List<Entity> topmostEntities(Scene scene, List<Entity> entities) {
+        Set<Long> ids = new HashSet<>();
+        for (Entity entity : entities) {
+            ids.add(entity.id);
+        }
+        List<Entity> topmost = new ArrayList<>();
+        for (Entity entity : entities) {
+            boolean hasSelectedAncestor = false;
+            Parent parent = scene.getComponent(entity, Parent.class);
+            while (parent != null) {
+                if (ids.contains(parent.parentEntityId())) {
+                    hasSelectedAncestor = true;
+                    break;
+                }
+                Entity parentEntity = scene.getEntity(parent.parentEntityId());
+                parent = parentEntity == null
+                        ? null : scene.getComponent(parentEntity, Parent.class);
+            }
+            if (!hasSelectedAncestor) {
+                topmost.add(entity);
+            }
+        }
+        return topmost;
+    }
+
+    /** Gizmo hover and drags: an axis click starts a drag, release commits one command. */
+    private static void handleGizmoInput(InputSnapshot input, EditorState state, EditorCamera camera,
+                                         EditorSelection selection, EditorLayout.Regions regions) {
+        Vec3 pivot = gizmoPivot(state, selection);
+        if (state.gizmoDrag != null) {
+            EditorPicker.Ray ray = EditorPicker.rayFromMouse(
+                    input.mouseX(), input.mouseY(), regions.viewport(), camera);
+            if (input.leftDown()) {
+                Map<Entity, Transform> updated = state.gizmoDrag.update(
+                        ray, input.ctrlDown(), state.snapStep);
+                applyTransforms(state.scene, updated);
+            } else {
+                Map<Entity, Transform> updated = state.gizmoDrag.update(
+                        ray, input.ctrlDown(), state.snapStep);
+                applyTransforms(state.scene, updated);
+                commitGizmoDrag(state, updated);
+                state.gizmoDrag = null;
+            }
+            return;
+        }
+        if (pivot == null || !regions.viewport().contains(input.mouseX(), input.mouseY())) {
+            state.hoveredAxis = Gizmo.Axis.NONE;
+            return;
+        }
+        EditorPicker.Ray ray = EditorPicker.rayFromMouse(
+                input.mouseX(), input.mouseY(), regions.viewport(), camera);
+        Gizmo.Axis hovered = Gizmo.hoveredAxis(ray, pivot, camera);
+        state.hoveredAxis = hovered;
+        if (!input.leftClicked() || hovered == Gizmo.Axis.NONE) {
+            return;
+        }
+        // The centre square is the translate gizmo's free move;
+        // in rotate mode it has no meaning, so it does not start a drag.
+        if (state.gizmoMode == Gizmo.Mode.ROTATE && hovered == Gizmo.Axis.CENTRE) {
+            return;
+        }
+        Map<Entity, Transform> start = startTransforms(state, selection);
+        if (start.isEmpty()) {
+            return;
+        }
+        state.gizmoDrag = Gizmo.begin(state.gizmoMode, hovered, ray, pivot, camera, start);
+    }
+
+    /** Cancels a gizmo drag (Escape): the starting transforms go back, with no undo entry. */
+    private static void cancelGizmoDrag(EditorState state) {
+        if (state.gizmoDrag == null) {
+            return;
+        }
+        applyTransforms(state.scene, state.gizmoDrag.startTransforms());
+        state.gizmoDrag = null;
+        state.status = "Gizmo drag cancelled";
+    }
+
+    /** Commits a finished gizmo drag as one command — unless nothing moved. */
+    private static void commitGizmoDrag(EditorState state, Map<Entity, Transform> updated) {
+        Gizmo.Drag drag = state.gizmoDrag;
+        Map<Entity, Transform> start = drag.startTransforms();
+        boolean moved = false;
+        for (Map.Entry<Entity, Transform> entry : updated.entrySet()) {
+            Transform before = start.get(entry.getKey());
+            if (before == null || !before.equals(entry.getValue())) {
+                moved = true;
+                break;
+            }
+        }
+        if (!moved) {
+            return;
+        }
+        String what = start.size() == 1
+                ? state.scene.nameOf(start.keySet().iterator().next())
+                : start.size() + " entities";
+        String label = switch (drag.mode()) {
+            case TRANSLATE -> "Move " + what;
+            case ROTATE -> "Rotate " + what;
+            case SCALE -> "Scale " + what;
+        };
+        state.undoStack.pushApplied(new MoveEntitiesCommand(state.scene, start, updated, label));
+        state.dirty = true;
+        state.status = label;
+    }
+
+    /** The gizmo's pivot: the centre of the selected entities' world positions. */
+    static Vec3 gizmoPivot(EditorState state, EditorSelection selection) {
+        Vec3 sum = Vec3.ZERO;
+        int count = 0;
+        for (Entity entity : selection.entities()) {
+            Transform transform = state.scene.getComponent(entity, Transform.class);
+            if (transform == null) {
+                continue;
+            }
+            sum = sum.add(transform.worldMatrix().transformPoint(Vec3.ZERO));
+            count++;
+        }
+        if (count == 0) {
+            return null;
+        }
+        return new Vec3(sum.x() / count, sum.y() / count, sum.z() / count);
+    }
+
+    /** The drag's starting transforms (copies) for the selected entities that have one. */
+    private static Map<Entity, Transform> startTransforms(EditorState state, EditorSelection selection) {
+        Map<Entity, Transform> start = new LinkedHashMap<>();
+        for (Entity entity : selection.entities()) {
+            Transform transform = state.scene.getComponent(entity, Transform.class);
+            if (transform != null) {
+                start.put(entity, ComponentCopy.copyTransform(transform));
+            }
+        }
+        return start;
+    }
+
+    private static void applyTransforms(Scene scene, Map<Entity, Transform> transforms) {
+        for (Map.Entry<Entity, Transform> entry : transforms.entrySet()) {
+            scene.addComponent(entry.getKey(), ComponentCopy.copyTransform(entry.getValue()));
+        }
+    }
+
+    /** Outliner clicks: eye toggles, row select, drag-to-reparent — all through commands now. */
     private static void handleOutlinerInput(InputSnapshot input, EditorState state,
                                             EditorSelection selection, EditorLayout.Regions regions) {
         Scene scene = state.scene;
@@ -252,9 +677,7 @@ public final class EditorApp {
                 float eyeX = rowRect.x() + row.depth() * 16 + ROW_ICON_WIDTH;
                 if (scene.hasComponent(row.entity(), MeshRenderer.class)
                         && input.mouseX() >= eyeX && input.mouseX() < eyeX + ROW_EYE_WIDTH) {
-                    toggleVisibility(scene, row.entity());
-                    state.dirty = true;
-                    state.status = "Toggled visibility of '" + row.name() + "'";
+                    toggleVisibility(state, row.entity());
                     return;
                 }
                 state.dragEntity = row.entity();
@@ -272,24 +695,28 @@ public final class EditorApp {
                         selection.select(target.entity());
                     }
                 } else {
-                    OutlinerModel.ReparentResult result =
-                            OutlinerModel.reparent(state.scene, state.dragEntity, target.entity());
-                    if (result.ok()) {
-                        state.dirty = true;
-                    }
-                    state.status = result.message();
+                    reparent(state, state.dragEntity, target.entity());
                 }
             } else if (!regions.outliner().contains(input.mouseX(), input.mouseY())
                     && !regions.viewport().contains(input.mouseX(), input.mouseY())) {
                 // Released outside any row: reparent to the root.
-                OutlinerModel.ReparentResult result =
-                        OutlinerModel.reparent(state.scene, state.dragEntity, null);
-                if (result.ok()) {
-                    state.dirty = true;
-                }
-                state.status = result.message();
+                reparent(state, state.dragEntity, null);
             }
             state.dragEntity = null;
+        }
+    }
+
+    /** Reparents through a command: a refused reparent is a status message, not a crash. */
+    private static void reparent(EditorState state, Entity entity, Entity newParent) {
+        try {
+            state.undoStack.execute(new ReparentCommand(state.scene, entity, newParent));
+            state.dirty = true;
+            state.status = newParent == null
+                    ? "Moved '" + state.scene.nameOf(entity) + "' to the root"
+                    : "Reparented '" + state.scene.nameOf(entity) + "' under '"
+                            + state.scene.nameOf(newParent) + "'";
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            state.status = e.getMessage();
         }
     }
 
@@ -297,10 +724,16 @@ public final class EditorApp {
     private static void handleViewportClick(InputSnapshot input, EditorState state,
                                             EditorCamera camera, EditorSelection selection,
                                             EditorLayout.Regions regions) {
-        if (!input.leftClicked() || state.activeSplitter != null || state.dragEntity != null) {
+        if (!input.leftClicked() || state.activeSplitter != null || state.dragEntity != null
+                || state.gizmoDrag != null || state.browserDragAsset != null) {
             return;
         }
         if (!regions.viewport().contains(input.mouseX(), input.mouseY())) {
+            return;
+        }
+        // A click on a gizmo axis starts a drag (handled above),
+        // never a pick.
+        if (state.hoveredAxis != Gizmo.Axis.NONE) {
             return;
         }
         EditorPicker.Ray ray = EditorPicker.rayFromMouse(
@@ -318,8 +751,43 @@ public final class EditorApp {
         }
     }
 
+    /** A browser drag released over the viewport places the asset; elsewhere it places nothing. */
+    private static void handleBrowserDrop(InputSnapshot input, EditorState state,
+                                          EditorSelection selection, EditorCamera camera,
+                                          EditorLayout.Regions regions) {
+        if (state.browserDragAsset == null || !input.leftReleased()) {
+            return;
+        }
+        String assetId = state.browserDragAsset;
+        state.browserDragAsset = null;
+        float moved = Math.max(Math.abs(input.mouseX() - state.browserDragStartX),
+                Math.abs(input.mouseY() - state.browserDragStartY));
+        if (moved < DRAG_MIN_PIXELS) {
+            return;
+        }
+        if (state.database == null) {
+            state.status = "No asset database";
+            return;
+        }
+        AssetRecord record = state.database.get(assetId).orElse(null);
+        if (record == null) {
+            state.status = "Asset '" + assetId + "' is no longer in the database";
+            return;
+        }
+        if (!regions.viewport().contains(input.mouseX(), input.mouseY())) {
+            // §4.9: dragging an asset onto empty space places
+            // nothing, and never crashes.
+            state.status = "Dragged '" + assetId + "' onto empty space - nothing placed";
+            return;
+        }
+        EditorPicker.Ray ray = EditorPicker.rayFromMouse(
+                input.mouseX(), input.mouseY(), regions.viewport(), camera);
+        Vec3 at = ContentBrowserView.dropPoint(ray, camera);
+        ContentBrowserView.placeAsset(state, selection, camera, record, at);
+    }
+
     /**
-     * Builds one UI frame: toolbar, outliner, details, browser, viewport overlay.
+     * Builds one UI frame: toolbar, outliner, details, browser, viewport overlay, gizmo.
      * Package-visible for the visual test, which renders one editor frame directly.
      */
     static UiDrawList buildUi(UiContext ui, InputSnapshot input, EditorState state,
@@ -331,9 +799,13 @@ public final class EditorApp {
                 input.shiftDown(), input.ctrlDown()));
         buildToolbar(ui, input, state, selection, camera, regions.toolbar());
         buildOutliner(ui, state, selection, regions.outliner());
-        buildDetails(ui, state, selection, regions.details());
-        buildBrowser(ui, state, regions.browser());
+        DetailsPanel.build(ui, input, state, selection, regions.details());
+        ContentBrowserView.build(ui, input, state, regions.browser());
         buildViewportOverlay(ui, state, camera, regions.viewport());
+        buildGizmo(ui, state, selection, camera, regions.viewport());
+        if (state.savePrompt != SavePrompt.NONE) {
+            buildSavePrompt(ui, input, state, camera, regions.viewport());
+        }
         ui.fill(regions.verticalSplitter(), UiContext.SPLITTER_BG);
         ui.fill(regions.outlinerDetailsSplitter(), UiContext.SPLITTER_BG);
         ui.fill(regions.browserSplitter(), UiContext.SPLITTER_BG);
@@ -345,46 +817,103 @@ public final class EditorApp {
         UiRect content = ui.panel("toolbar", "Editor - " + state.scene.name()
                 + (state.dirty ? " *" : ""), toolbar);
         float x = content.x();
-        float buttonWidth = 64;
-        if (ui.button("save", "Save", new UiRect(x, content.y(), buttonWidth, UiContext.ROW_HEIGHT))) {
+        if (ui.button("save", "Save", new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
             save(state, camera);
         }
-        x += buttonWidth + 6;
-        if (ui.button("add-cube", "+ Cube", new UiRect(x, content.y(), buttonWidth, UiContext.ROW_HEIGHT))) {
+        x += 56 + 6;
+        if (ui.button("add-cube", "+ Cube", new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
             addPrimitive(state, selection, camera, "primitive:cube", "Cube");
         }
-        x += buttonWidth + 6;
-        if (ui.button("add-sphere", "+ Sphere", new UiRect(x, content.y(), 76, UiContext.ROW_HEIGHT))) {
+        x += 56 + 6;
+        if (ui.button("add-sphere", "+ Sphere", new UiRect(x, content.y(), 68, UiContext.ROW_HEIGHT))) {
             addPrimitive(state, selection, camera, "primitive:sphere", "Sphere");
         }
-        x += 76 + 6;
-        if (ui.button("add-light", "+ Light", new UiRect(x, content.y(), buttonWidth, UiContext.ROW_HEIGHT))) {
+        x += 68 + 6;
+        if (ui.button("add-light", "+ Light", new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
             addLight(state, selection, camera);
         }
-        x += buttonWidth + 6;
-        if (ui.button("add-empty", "+ Empty", new UiRect(x, content.y(), 68, UiContext.ROW_HEIGHT))) {
+        x += 56 + 6;
+        if (ui.button("add-empty", "+ Empty", new UiRect(x, content.y(), 60, UiContext.ROW_HEIGHT))) {
             addEmpty(state, selection, camera);
         }
-        x += 68 + 6;
+        x += 60 + 6;
         if (ui.button("ortho", camera.orthographic() ? "Ortho" : "Persp",
-                new UiRect(x, content.y(), 64, UiContext.ROW_HEIGHT))) {
+                new UiRect(x, content.y(), 56, UiContext.ROW_HEIGHT))) {
             camera.setOrthographic(!camera.orthographic());
             state.status = camera.orthographic() ? "Orthographic view" : "Perspective view";
         }
-        x += 64 + 6;
+        x += 56 + 6;
         float speed = ui.slider("camera-speed", "Speed", camera.speed(),
                 EditorCamera.MIN_SPEED, EditorCamera.MAX_SPEED,
-                new UiRect(x, content.y(), 180, UiContext.ROW_HEIGHT));
+                new UiRect(x, content.y(), 100, UiContext.ROW_HEIGHT));
         camera.setSpeed(speed);
-        x += 180 + 6;
-        ui.label("Play - Issue 13", x, content.y() + 4, UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
-        // Status right-aligned at the toolbar's right edge — the
-        // old fixed x (right - 320) overlapped the Play label.
-        // 8px per character is the 14px font's rough advance.
+        x += 100 + 6;
+        if (ui.button("undo", "Undo", new UiRect(x, content.y(), 52, UiContext.ROW_HEIGHT))) {
+            undo(state, selection);
+        }
+        x += 52 + 6;
+        if (ui.button("redo", "Redo", new UiRect(x, content.y(), 52, UiContext.ROW_HEIGHT))) {
+            redo(state, selection);
+        }
+        x += 52 + 6;
+        for (Gizmo.Mode mode : Gizmo.Mode.values()) {
+            String label = switch (mode) {
+                case TRANSLATE -> state.gizmoMode == mode ? "[Move]" : "Move";
+                case ROTATE -> state.gizmoMode == mode ? "[Rotate]" : "Rotate";
+                case SCALE -> state.gizmoMode == mode ? "[Scale]" : "Scale";
+            };
+            float width = mode == Gizmo.Mode.ROTATE ? 62 : 56;
+            if (ui.button("gizmo-" + mode.name().toLowerCase(), label,
+                    new UiRect(x, content.y(), width, UiContext.ROW_HEIGHT))) {
+                state.gizmoMode = mode;
+                state.status = switch (mode) {
+                    case TRANSLATE -> "Move gizmo (W)";
+                    case ROTATE -> "Rotate gizmo (E)";
+                    case SCALE -> "Scale gizmo (R)";
+                };
+            }
+            x += width + 6;
+        }
+        if (ui.button("snap", "Snap " + formatSnap(state.snapStep),
+                new UiRect(x, content.y(), 82, UiContext.ROW_HEIGHT))) {
+            state.snapStep = nextSnapStep(state.snapStep);
+            state.status = "Grid snap " + formatSnap(state.snapStep) + " (hold Ctrl while dragging)";
+        }
+        x += 82 + 6;
+        if (state.recoveryAvailable) {
+            if (ui.button("restore-autosave", "Restore autosave",
+                    new UiRect(x, content.y(), 130, UiContext.ROW_HEIGHT))) {
+                state.pendingRecovery = true;
+            }
+            x += 130 + 6;
+        }
+        // "Play - Issue 13" only when it fits before the status:
+        // the toolbar is full at 1024px, and the status must stay readable.
         float statusX = toolbar.right() - 8 - state.status.length() * 8;
-        ui.label(state.status, Math.max(statusX, x + 130), content.y() + 4,
+        float playWidth = 14 * 8;
+        if (x + playWidth < statusX - 8) {
+            ui.label("Play - Issue 13", x, content.y() + 4, UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+            x += playWidth + 6;
+        }
+        // Right-aligned status; long messages run off the right
+        // edge rather than over the buttons.
+        ui.label(state.status, Math.max(statusX, x + 8), content.y() + 4,
                 UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
         ui.endPanel();
+    }
+
+    private static String formatSnap(float step) {
+        return step == (int) step ? ((int) step) + "m" : step + "m";
+    }
+
+    private static float nextSnapStep(float current) {
+        float[] steps = Gizmo.SNAP_STEPS_METRES;
+        for (int index = 0; index < steps.length; index++) {
+            if (Float.compare(steps[index], current) == 0) {
+                return steps[(index + 1) % steps.length];
+            }
+        }
+        return Gizmo.DEFAULT_SNAP_METRES;
     }
 
     private static void buildOutliner(UiContext ui, EditorState state,
@@ -439,76 +968,156 @@ public final class EditorApp {
                 rowRect.y() + 3);
     }
 
-    private static void buildDetails(UiContext ui, EditorState state,
-                                     EditorSelection selection, UiRect details) {
-        UiRect content = ui.panel("details", "Details", details);
-        if (selection.isEmpty()) {
-            ui.label("Nothing selected", content.x(), content.y());
-        } else if (selection.size() > 1) {
-            ui.label(selection.size() + " entities selected", content.x(), content.y());
-            ui.label("Common-field editing arrives in Issue 12",
-                    content.x(), content.y() + 24, UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
-        } else {
-            Entity entity = selection.single();
-            Scene scene = state.scene;
-            ui.label(scene.nameOf(entity), content.x(), content.y());
-            float y = content.y() + 24;
-            for (String component : componentNames(scene, entity)) {
-                ui.label(component, content.x() + 8, y);
-                y += 20;
-            }
-            ui.label("Details editing arrives in Issue 12",
-                    content.x(), y + 8, UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
-        }
-        ui.endPanel();
-    }
-
-    private static void buildBrowser(UiContext ui, EditorState state, UiRect browser) {
-        UiRect content = ui.panel("browser", "Content Browser", browser);
-        ui.label("Asset grid and drag-to-viewport arrive in Issue 12",
-                content.x(), content.y(), UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
-        float y = content.y() + 24;
-        List<AssetRecord> assets = state.database == null
-                ? List.of() : state.database.all();
-        for (int index = 0; index < Math.min(assets.size(), MAX_BROWSER_ASSETS); index++) {
-            AssetRecord asset = assets.get(index);
-            ui.label(asset.type() + "  " + asset.id(), content.x(), y);
-            y += 20;
-        }
-        ui.endPanel();
-    }
-
     private static void buildViewportOverlay(UiContext ui, EditorState state,
                                              EditorCamera camera, UiRect viewport) {
-        // A dark chip behind the two lines: grey text on the
+        // A dark chip behind the lines: grey text on the
         // light sky was barely readable in the first golden.
-        ui.fill(new UiRect(viewport.x() + 4, viewport.y() + 4, 230, 46),
+        ui.fill(new UiRect(viewport.x() + 4, viewport.y() + 4, 430, 46),
                 UiContext.PANEL_TITLE_BG);
         ui.label(state.scene.name() + " - " + state.scene.entityCount() + " entities",
                 viewport.x() + 8, viewport.y() + 6, UiContext.TEXT_SIZE, UiContext.TEXT);
         String mode = camera.orthographic() ? "Orthographic" : "Perspective";
-        ui.label(mode + "  speed " + String.format("%.1f", camera.speed()) + "x",
-                viewport.x() + 8, viewport.y() + 26, UiContext.TEXT_SIZE, UiContext.TEXT);
+        String gizmo = switch (state.gizmoMode) {
+            case TRANSLATE -> "Move";
+            case ROTATE -> "Rotate";
+            case SCALE -> "Scale";
+        };
+        // Speed and snap live in the toolbar already; the overlay
+        // carries the mode and the undo/redo labels instead.
+        String undoLabel = state.undoStack.undoLabel();
+        String redoLabel = state.undoStack.redoLabel();
+        String line = mode + "  |  " + gizmo
+                + "  |  Undo: " + (undoLabel.isEmpty() ? "-" : truncate(undoLabel, 16))
+                + "  Redo: " + (redoLabel.isEmpty() ? "-" : truncate(redoLabel, 16));
+        ui.label(line, viewport.x() + 8, viewport.y() + 26, UiContext.TEXT_SIZE, UiContext.TEXT);
     }
 
-    private static List<String> componentNames(Scene scene, Entity entity) {
-        List<String> names = new ArrayList<>();
-        if (scene.hasComponent(entity, Transform.class)) {
-            names.add("Transform");
+    private static String truncate(String text, int maxLength) {
+        return text.length() <= maxLength ? text : text.substring(0, maxLength - 1) + "…";
+    }
+
+    /** The gizmo: axes in world space, drawn as screen-space lines over the viewport. */
+    private static void buildGizmo(UiContext ui, EditorState state, EditorSelection selection,
+                                   EditorCamera camera, UiRect viewport) {
+        Vec3 pivot = gizmoPivot(state, selection);
+        if (pivot == null) {
+            return;
         }
-        if (scene.hasComponent(entity, MeshRenderer.class)) {
-            names.add("MeshRenderer");
+        float[] pivotScreen = Gizmo.project(pivot, camera, viewport);
+        if (pivotScreen == null) {
+            return;
         }
-        if (scene.hasComponent(entity, Camera.class)) {
-            names.add("Camera");
+        float length = Gizmo.axisLength(camera);
+        Gizmo.Axis hovered = state.gizmoDrag != null ? state.gizmoDrag.axis() : state.hoveredAxis;
+        if (state.gizmoMode == Gizmo.Mode.ROTATE) {
+            drawRotateGizmo(ui, pivot, pivotScreen, length, hovered, camera, viewport);
+            return;
         }
-        if (scene.hasComponent(entity, Light.class)) {
-            names.add("Light");
+        for (Gizmo.Axis axis : new Gizmo.Axis[]{Gizmo.Axis.X, Gizmo.Axis.Y, Gizmo.Axis.Z}) {
+            Vec3 end = pivot.add(Gizmo.axisDirection(axis).multiply(length));
+            float[] endScreen = Gizmo.project(end, camera, viewport);
+            if (endScreen == null) {
+                continue;
+            }
+            int colour = axis == hovered ? Gizmo.AXIS_HOVER_COLOUR : Gizmo.axisColour(axis);
+            ui.line(pivotScreen[0], pivotScreen[1], endScreen[0], endScreen[1], 3, colour);
+            ui.label(axis.name(), endScreen[0] + 4, endScreen[1] - 7,
+                    UiContext.TEXT_SIZE, colour);
+            if (state.gizmoMode == Gizmo.Mode.SCALE) {
+                ui.fill(new UiRect(endScreen[0] - 5, endScreen[1] - 5, 10, 10), colour);
+            }
         }
-        if (scene.hasComponent(entity, Parent.class)) {
-            names.add("Parent");
+        if (state.gizmoMode == Gizmo.Mode.TRANSLATE || state.gizmoMode == Gizmo.Mode.SCALE) {
+            int centreColour = hovered == Gizmo.Axis.CENTRE
+                    ? Gizmo.AXIS_HOVER_COLOUR : 0xFFFFFFFF;
+            ui.fill(new UiRect(pivotScreen[0] - 4, pivotScreen[1] - 4, 8, 8), centreColour);
         }
-        return names;
+        if (hovered != Gizmo.Axis.NONE) {
+            String mode = state.gizmoMode == Gizmo.Mode.TRANSLATE ? "Move"
+                    : state.gizmoMode == Gizmo.Mode.ROTATE ? "Rotate" : "Scale";
+            String axisName = hovered == Gizmo.Axis.CENTRE ? "centre (camera plane)" : hovered + " axis";
+            ui.label(mode + ": " + axisName, pivotScreen[0] + 12, pivotScreen[1] + 12,
+                    UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+        }
+    }
+
+    /** Rotate gizmo: one ring per axis, in the plane perpendicular to that axis. */
+    private static void drawRotateGizmo(UiContext ui, Vec3 pivot, float[] pivotScreen,
+                                        float length, Gizmo.Axis hovered,
+                                        EditorCamera camera, UiRect viewport) {
+        int segments = 24;
+        for (Gizmo.Axis axis : new Gizmo.Axis[]{Gizmo.Axis.X, Gizmo.Axis.Y, Gizmo.Axis.Z}) {
+            Vec3 direction = Gizmo.axisDirection(axis);
+            Vec3 ref = Math.abs(direction.y()) < 0.9f ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+            Vec3 u = direction.cross(ref).normalised();
+            Vec3 v = direction.cross(u);
+            int colour = axis == hovered ? Gizmo.AXIS_HOVER_COLOUR : Gizmo.axisColour(axis);
+            float[] previous = null;
+            for (int step = 0; step <= segments; step++) {
+                double angle = 2 * Math.PI * step / segments;
+                Vec3 point = pivot.add(u.multiply((float) Math.cos(angle) * length))
+                        .add(v.multiply((float) Math.sin(angle) * length));
+                float[] screen = Gizmo.project(point, camera, viewport);
+                if (screen == null) {
+                    previous = null;
+                    continue;
+                }
+                if (previous != null) {
+                    ui.line(previous[0], previous[1], screen[0], screen[1], 2, colour);
+                }
+                previous = screen;
+            }
+            Vec3 end = pivot.add(u.multiply(length));
+            float[] endScreen = Gizmo.project(end, camera, viewport);
+            if (endScreen != null) {
+                ui.label(axis.name(), endScreen[0] + 4, endScreen[1] - 7,
+                        UiContext.TEXT_SIZE, colour);
+            }
+        }
+        if (hovered != Gizmo.Axis.NONE) {
+            ui.label("Rotate: " + hovered + " axis", pivotScreen[0] + 12, pivotScreen[1] + 12,
+                    UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+        }
+    }
+
+    /** The save prompt: Save / Don't Save / Cancel, over the viewport. */
+    private static void buildSavePrompt(UiContext ui, InputSnapshot input, EditorState state,
+                                        EditorCamera camera, UiRect viewport) {
+        SavePrompt prompt = state.savePrompt;
+        float width = 440;
+        float height = 130;
+        float x = viewport.x() + Math.max(0, (viewport.width() - width) / 2);
+        float y = viewport.y() + Math.max(0, (viewport.height() - height) / 2);
+        UiRect content = ui.panel("save-prompt",
+                prompt == SavePrompt.OPEN ? "Open scene?" : "Unsaved changes",
+                new UiRect(x, y, width, height));
+        String message = prompt == SavePrompt.OPEN
+                ? "Save changes to " + state.scene.name() + " before opening "
+                        + state.pendingSceneOpen.getFileName() + "?"
+                : "Save changes to " + state.scene.name() + "?";
+        ui.label(message, content.x(), content.y());
+        float buttonY = content.y() + 44;
+        if (ui.button("save-prompt-save", "Save",
+                new UiRect(content.x(), buttonY, 80, UiContext.ROW_HEIGHT))) {
+            save(state, camera);
+            state.savePrompt = SavePrompt.NONE;
+            if (prompt == SavePrompt.CLOSE) {
+                state.closing = true;
+            }
+        }
+        if (ui.button("save-prompt-dont-save", "Don't Save",
+                new UiRect(content.x() + 88, buttonY, 100, UiContext.ROW_HEIGHT))) {
+            state.savePrompt = SavePrompt.NONE;
+            if (prompt == SavePrompt.CLOSE) {
+                state.closing = true;
+            }
+        }
+        if (ui.button("save-prompt-cancel", "Cancel",
+                new UiRect(content.x() + 196, buttonY, 80, UiContext.ROW_HEIGHT))) {
+            state.savePrompt = SavePrompt.NONE;
+            state.pendingSceneOpen = null;
+        }
+        ui.endPanel();
     }
 
     /**
@@ -570,26 +1179,22 @@ public final class EditorApp {
                         Math.max(a.max().z(), b.max().z())));
     }
 
-    private static void deleteSelection(EditorSelection selection, Scene scene) {
-        List<Entity> toDelete = new ArrayList<>();
-        for (Entity entity : selection.entities()) {
-            if (scene.getEntity(entity.id) != null) {
-                toDelete.add(entity);
-            }
-        }
-        selection.clear();
-        for (Entity entity : toDelete) {
-            scene.destroyEntity(entity);
-        }
-    }
-
-    private static void toggleVisibility(Scene scene, Entity entity) {
-        MeshRenderer mesh = scene.getComponent(entity, MeshRenderer.class);
+    /** The visibility eye: a command now, so hiding is undoable like every other edit. */
+    private static void toggleVisibility(EditorState state, Entity entity) {
+        MeshRenderer mesh = state.scene.getComponent(entity, MeshRenderer.class);
         if (mesh == null) {
             return;
         }
-        scene.addComponent(entity, new MeshRenderer(mesh.meshAssetId(),
-                mesh.materialAssetId(), !mesh.visible(), mesh.layer()));
+        try {
+            state.undoStack.execute(new SetPropertyCommand(state.scene, entity, MeshRenderer.class,
+                    mesh, new MeshRenderer(mesh.meshAssetId(), mesh.materialAssetId(),
+                            !mesh.visible(), mesh.layer()),
+                    (mesh.visible() ? "Hide " : "Show ") + state.scene.nameOf(entity)));
+            state.dirty = true;
+            state.status = "Toggled visibility of '" + state.scene.nameOf(entity) + "'";
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            state.status = e.getMessage();
+        }
     }
 
     private static String uniqueName(Scene scene, String base) {
@@ -610,42 +1215,53 @@ public final class EditorApp {
         }
     }
 
+    /** Runs a command, marks the scene dirty, and reports a failure in the status bar. */
+    private static void execute(EditorState state, EditorCommand command) {
+        try {
+            state.undoStack.execute(command);
+            state.dirty = true;
+            state.status = command.label();
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            state.status = e.getMessage();
+        }
+    }
+
     private static void addPrimitive(EditorState state, EditorSelection selection,
                                      EditorCamera camera, String meshId, String baseName) {
         Scene scene = state.scene;
-        Entity entity = scene.createEntity(uniqueName(scene, baseName));
         Vec3 at = camera.target();
-        scene.addComponent(entity, new Transform(new Vec3(at.x(), 0, at.z()),
-                Vec3.ZERO, Vec3.ONE));
-        scene.addComponent(entity, new MeshRenderer(meshId));
-        selection.select(entity);
-        state.dirty = true;
-        state.status = "Added '" + scene.nameOf(entity) + "'";
+        CreateEntityCommand create = new CreateEntityCommand(scene, baseName, -1, List.of(
+                new Transform(new Vec3(at.x(), 0, at.z()), Vec3.ZERO, Vec3.ONE),
+                new MeshRenderer(meshId)));
+        execute(state, create);
+        if (create.createdEntity() != null) {
+            selection.select(create.createdEntity());
+        }
     }
 
     private static void addLight(EditorState state, EditorSelection selection, EditorCamera camera) {
         Scene scene = state.scene;
-        Entity entity = scene.createEntity(uniqueName(scene, "Light"));
         Vec3 at = camera.target();
-        scene.addComponent(entity, new Transform(new Vec3(at.x(), at.y() + 2, at.z()),
-                Vec3.ZERO, Vec3.ONE));
-        scene.addComponent(entity, new Light(Light.Type.POINT, new Vec3(1, 0.9f, 0.7f),
-                2.0f, 8.0f, Light.DEFAULT_INNER_CONE_DEGREES, Light.DEFAULT_OUTER_CONE_DEGREES,
-                false, Light.DEFAULT_SHADOW_MAP_SIZE));
-        selection.select(entity);
-        state.dirty = true;
-        state.status = "Added '" + scene.nameOf(entity) + "'";
+        CreateEntityCommand create = new CreateEntityCommand(scene, "Light", -1, List.of(
+                new Transform(new Vec3(at.x(), at.y() + 2, at.z()), Vec3.ZERO, Vec3.ONE),
+                new Light(Light.Type.POINT, new Vec3(1, 0.9f, 0.7f), 2.0f, 8.0f,
+                        Light.DEFAULT_INNER_CONE_DEGREES, Light.DEFAULT_OUTER_CONE_DEGREES,
+                        false, Light.DEFAULT_SHADOW_MAP_SIZE)));
+        execute(state, create);
+        if (create.createdEntity() != null) {
+            selection.select(create.createdEntity());
+        }
     }
 
     private static void addEmpty(EditorState state, EditorSelection selection, EditorCamera camera) {
         Scene scene = state.scene;
-        Entity entity = scene.createEntity(uniqueName(scene, "Empty"));
         Vec3 at = camera.target();
-        scene.addComponent(entity, new Transform(new Vec3(at.x(), 0, at.z()),
-                Vec3.ZERO, Vec3.ONE));
-        selection.select(entity);
-        state.dirty = true;
-        state.status = "Added '" + scene.nameOf(entity) + "'";
+        CreateEntityCommand create = new CreateEntityCommand(scene, "Empty", -1, List.of(
+                new Transform(new Vec3(at.x(), 0, at.z()), Vec3.ZERO, Vec3.ONE)));
+        execute(state, create);
+        if (create.createdEntity() != null) {
+            selection.select(create.createdEntity());
+        }
     }
 
     private static void save(EditorState state, EditorCamera camera) {
@@ -654,8 +1270,14 @@ public final class EditorApp {
         try {
             new SceneSerializer().save(state.scene, state.scenePath);
             state.dirty = false;
+            state.recoveryAvailable = false;
             state.status = "Saved " + state.scenePath.getFileName();
             LOGGER.info("Saved scene '{}' to {}", state.scene.name(), state.scenePath);
+            try {
+                AutosaveManager.discard(state.scenePath);
+            } catch (IOException e) {
+                LOGGER.warn("Could not discard the autosave for {}: {}", state.scenePath, e.getMessage());
+            }
         } catch (IOException e) {
             state.status = "Save failed: " + e.getMessage();
             LOGGER.warn("Save failed: {}", e.getMessage());
@@ -735,14 +1357,74 @@ public final class EditorApp {
 
     /** The editor's mutable per-run state. Package-visible for the visual test. */
     static final class EditorState {
-        final Scene scene;
-        final Path scenePath;
+        Scene scene;
+        Path scenePath;
         AssetDatabase database;
         String query = "";
         String status = "Ready";
         boolean dirty;
         String activeSplitter;
         Entity dragEntity;
+
+        /** Every mutation goes through this stack (Chapter 04 §4.5): 100 deep. */
+        final UndoStack undoStack = new UndoStack();
+        /** The autosave manager (5 minutes by default, from the config). */
+        AutosaveManager autosave = new AutosaveManager(new SceneSerializer(),
+                Clock.systemDefaultZone(), AutosaveManager.DEFAULT_INTERVAL_MINUTES);
+        /** Lazily created by the content browser. */
+        ThumbnailCache thumbnails;
+        /** The details field waiting for a browser pick, or null. */
+        String pickField;
+        /** Scrub starting values, by number-field id (one undo entry per drag). */
+        final Map<String, Float> scrubBefore = new HashMap<>();
+        /** Text-field values at focus start, by field id. */
+        final Map<String, String> textEditBefore = new HashMap<>();
+        /** Text-field in-progress text, by field id. */
+        final Map<String, String> textEditText = new HashMap<>();
+        /** Multi-select drag starting transforms, by field id. */
+        final Map<String, Map<Entity, Transform>> multiBase = new HashMap<>();
+        /** Component sections collapsed in the details panel, by type name. */
+        final Set<String> collapsedSections = new HashSet<>(List.of("Camera", "IrradianceProbe",
+                "Light", "MeshRenderer", "Parent", "SpriteRenderer", "TextRenderer"));
+        /** The armed "Confirm remove?" component, "entityId:Type", or null. */
+        String removeArmed;
+        /** The Add Component dropdown's selection, or null. */
+        String addComponentChoice;
+        /** The gizmo mode (W / E / R). */
+        Gizmo.Mode gizmoMode = Gizmo.Mode.TRANSLATE;
+        /** The grid snap step in metres (Ctrl while dragging). */
+        float snapStep = Gizmo.DEFAULT_SNAP_METRES;
+        /** The gizmo drag in progress, or null. */
+        Gizmo.Drag gizmoDrag;
+        /** The gizmo part under the cursor, or NONE. */
+        Gizmo.Axis hoveredAxis = Gizmo.Axis.NONE;
+        /** The content browser's folder ("" is the whole library). */
+        String browserFolder = "";
+        /** The content browser's search text. */
+        String browserQuery = "";
+        /** The selected browser asset id, or null. */
+        String browserSelected;
+        /** The browser asset being dragged, or null. */
+        String browserDragAsset;
+        /** Where the browser drag started (a short press is a click, not a drag). */
+        float browserDragStartX;
+        float browserDragStartY;
+        /** The last browser card clicked, for double-click-to-open. */
+        String browserLastClickedAsset;
+        /** When it was clicked. */
+        long browserLastClickedMillis;
+        /** The last thumbnail failure reported, so it is not spammed every frame. */
+        String lastThumbnailError;
+        /** The save prompt showing, if any. */
+        SavePrompt savePrompt = SavePrompt.NONE;
+        /** The scene to open once the save prompt is answered, or null. */
+        Path pendingSceneOpen;
+        /** True when the toolbar's "Restore autosave" was pressed. */
+        boolean pendingRecovery;
+        /** True when an autosave newer than the scene file exists. */
+        boolean recoveryAvailable;
+        /** True once the user has confirmed the close (Save / Don't Save). */
+        boolean closing;
 
         EditorState(Scene scene, Path scenePath) {
             this.scene = scene;
