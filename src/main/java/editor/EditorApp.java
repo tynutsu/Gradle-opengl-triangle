@@ -20,6 +20,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import assets.AssetDatabase;
 import assets.AssetRecord;
 import assets.HotReloadService;
+import audio.AudioManager;
+import audio.AudioSystem;
+import audio.ReverbPreset;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import core.Config;
@@ -119,6 +122,14 @@ public final class EditorApp {
         AssetDatabase database = new AssetDatabase(ASSETS_ROOT);
         HotReloadService hotReload = startHotReload(config, database);
 
+        // Phase 4 (Issue 14): audio starts on its own thread.
+        // A machine with no audio device plays silently (WARN,
+        // null-device fallback) — never a crash. The editor
+        // hears nothing while editing; Play starts the scene's
+        // sources (see startPlay / stopPlay below).
+        AudioManager audioManager = AudioManager.create(
+                config.audioSettings(), ASSETS_ROOT, Config.USER_PATH);
+
         DesktopGlBackend backend = new DesktopGlBackend();
         RenderBackend.Context currentContext = backend.createContext(
                 config.windowWidth(), config.windowHeight(), config.windowTitle() + " - Editor", true);
@@ -156,6 +167,10 @@ public final class EditorApp {
 
         EditorState state = new EditorState(scene, scenePath);
         state.database = database;
+        state.audioManager = audioManager;
+        state.audioSystem = new AudioSystem(audioManager);
+        scheduler.add(state.audioSystem, 1);
+        audioManager.setReverbPreset(ReverbPreset.fromName(scene.audioReverbPreset()));
         state.autosave = new AutosaveManager(new SceneSerializer(), Clock.systemDefaultZone(),
                 config.editorAutosaveMinutes());
         try {
@@ -202,6 +217,7 @@ public final class EditorApp {
             // the frame still renders, so a frozen frame can be
             // inspected, but nothing in the scene advances.
             scheduler.update(state.scene, state.playMode.effectiveDt(dtSeconds));
+            audioManager.update(state.playMode.effectiveDt(dtSeconds));
             handleInput(input, dtSeconds, state, camera, layout, selection, regions,
                     framebufferWidth, framebufferHeight, ui.focusedTextField());
             tickAutosave(state);
@@ -239,6 +255,7 @@ public final class EditorApp {
         } catch (IOException e) {
             LOGGER.warn("Could not discard the autosave for {}: {}", scenePath, e.getMessage());
         }
+        audioManager.shutdown();
         renderer.clear();
         uiRenderer.clear();
         currentContext.close();
@@ -352,6 +369,12 @@ public final class EditorApp {
         camera.reset();
         camera.fromJson(next.editorBlock());
         renderer.preload(next);
+        // Phase 4 (Issue 14): a new scene brings its own
+        // reverb preset; the previous scene's must not linger.
+        if (state.audioManager != null) {
+            state.audioManager.setReverbPreset(
+                    ReverbPreset.fromName(next.audioReverbPreset()));
+        }
         try {
             state.recoveryAvailable = AutosaveManager.autosaveNewerThanScene(nextPath);
         } catch (IOException e) {
@@ -442,6 +465,19 @@ public final class EditorApp {
     /** Starts Play: snapshots the scene in memory and switches the viewport to the game camera. */
     static void startPlay(EditorState state) {
         if (state.playMode.start(state.scene)) {
+            // Phase 4 (Issue 14): Play starts the scene's
+            // playOnAwake audio sources, and the scene's reverb
+            // preset applies — the editor is silent while
+            // editing, the game camera hears the scene. A state
+            // built without audio (the editor tests drive Play
+            // through a bare EditorState) plays silently.
+            if (state.audioSystem != null) {
+                state.audioSystem.startPlay();
+            }
+            if (state.audioManager != null) {
+                state.audioManager.setReverbPreset(
+                        ReverbPreset.fromName(state.scene.audioReverbPreset()));
+            }
             state.status = "Playing - Shift-F5 stops, F5 resumes when paused";
             LOGGER.info("Play started for scene '{}'", state.scene.name());
         } else {
@@ -466,6 +502,13 @@ public final class EditorApp {
         if (restored == null) {
             return;
         }
+        // Phase 4 (Issue 14): Stop silences every voice Play
+        // started — the scene file is restored and the room
+        // goes quiet with it. (Null when the state was built
+        // without audio; see startPlay.)
+        if (state.audioSystem != null) {
+            state.audioSystem.stopPlay();
+        }
         state.scene.copyFrom(restored);
         clearTransientEditState(state);
         camera.reset();
@@ -477,6 +520,13 @@ public final class EditorApp {
     /** Pauses Play: the frame keeps rendering, the scene stops advancing. */
     static void pausePlay(EditorState state) {
         if (state.playMode.pause()) {
+            // Phase 4 (Issue 14): pausing freezes the audio
+            // too — music and sources hold, they do not keep
+            // playing over a frozen frame. (Null when the state
+            // was built without audio; see startPlay.)
+            if (state.audioManager != null) {
+                state.audioManager.pauseAll();
+            }
             state.status = "Paused - F5 resumes, Shift-F5 stops";
         }
     }
@@ -484,6 +534,9 @@ public final class EditorApp {
     /** Resumes a paused Play. */
     static void resumePlay(EditorState state) {
         if (state.playMode.resume()) {
+            if (state.audioManager != null) {
+                state.audioManager.resumeAll();
+            }
             state.status = "Playing - Shift-F5 stops";
         }
     }
@@ -1554,6 +1607,10 @@ public final class EditorApp {
         final UndoStack undoStack = new UndoStack();
         /** Play mode (Chapter 04 §4.7): snapshot, playing, paused. */
         final PlayMode playMode = new PlayMode();
+        /** The audio manager (Chapter 05): one dedicated thread, null-device fallback. */
+        AudioManager audioManager;
+        /** The audio system: drives AudioSource components and the listener during Play. */
+        AudioSystem audioSystem;
         /** The autosave manager (5 minutes by default, from the config). */
         AutosaveManager autosave = new AutosaveManager(new SceneSerializer(),
                 Clock.systemDefaultZone(), AutosaveManager.DEFAULT_INTERVAL_MINUTES);

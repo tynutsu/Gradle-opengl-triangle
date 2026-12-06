@@ -1,5 +1,6 @@
 package core;
 
+import audio.AudioSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -114,6 +115,40 @@ public final class Config {
         return intValue("editorAutosaveMinutes", DEFAULT_EDITOR_AUTOSAVE_MINUTES);
     }
 
+    /**
+     * The audio settings from the {@code "audio"} block
+     * (Chapter 05 §5.8), merged over the §5.8 defaults. A
+     * missing or malformed block means defaults — never a
+     * crash on first run.
+     */
+    @SuppressWarnings("unchecked")
+    public AudioSettings audioSettings() {
+        AudioSettings settings = new AudioSettings();
+        Object audio = values.get("audio");
+        if (!(audio instanceof Map<?, ?> block)) {
+            return settings;
+        }
+        settings.setMaster(floatValue(block, "master", AudioSettings.DEFAULT_MASTER));
+        settings.setMusic(floatValue(block, "music", AudioSettings.DEFAULT_MUSIC));
+        settings.setSfx(floatValue(block, "sfx", AudioSettings.DEFAULT_SFX));
+        settings.setAmbient(floatValue(block, "ambient", AudioSettings.DEFAULT_AMBIENT));
+        settings.setVoice(floatValue(block, "voice", AudioSettings.DEFAULT_VOICE));
+        Object muted = block.get("muted");
+        if (muted instanceof Boolean flag) {
+            settings.setMuted(flag);
+        }
+        Object doppler = block.get("doppler");
+        if (doppler instanceof Boolean flag) {
+            settings.setDoppler(flag);
+        }
+        return settings;
+    }
+
+    private static float floatValue(Map<?, ?> block, String key, float fallback) {
+        Object value = block.get(key);
+        return value instanceof Number number ? number.floatValue() : fallback;
+    }
+
     /** Generic lookup: the stored value, or {@code fallback} if the key is absent or the wrong type. */
     @SuppressWarnings("unchecked")
     public <T> T get(String key, T fallback) {
@@ -151,6 +186,7 @@ public final class Config {
 
     /** The effective settings as JSON, for generating the user file on first run. */
     private String toJson() {
+        AudioSettings audio = audioSettings();
         return """
                 {
                   "windowWidth": %d,
@@ -158,8 +194,19 @@ public final class Config {
                   "windowTitle": "%s",
                   "vsync": %b,
                   "logLevel": "%s",
-                  "hotReload": %b
+                  "hotReload": %b,
+                  "audio": {
+                    "master": %s,
+                    "music": %s,
+                    "sfx": %s,
+                    "ambient": %s,
+                    "voice": %s,
+                    "muted": %b,
+                    "doppler": %b
+                  }
                 }
-                """.formatted(windowWidth(), windowHeight(), windowTitle(), vsync(), logLevel(), hotReload());
+                """.formatted(windowWidth(), windowHeight(), windowTitle(), vsync(), logLevel(), hotReload(),
+                audio.master(), audio.music(), audio.sfx(), audio.ambient(), audio.voice(),
+                audio.muted(), audio.doppler());
     }
 }

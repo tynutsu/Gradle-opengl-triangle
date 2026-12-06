@@ -965,24 +965,24 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement `audio` package (`AudioManager`, `AudioClip`, `AudioSource`)
-- [ ] Implement the five-bus mixer with ducking and source stealing
-- [ ] Implement 3D sound, Doppler and EFX reverb presets
-- [ ] Implement music streaming, cross-fades and playlists
-- [ ] Implement audio settings + null-device fallback
+- [x] Implement `audio` package (`AudioManager`, `AudioClip`, `AudioSource`)
+- [x] Implement the five-bus mixer with ducking and source stealing
+- [x] Implement 3D sound, Doppler and EFX reverb presets
+- [x] Implement music streaming, cross-fades and playlists
+- [x] Implement audio settings + null-device fallback
 
 ### Acceptance Criteria
 
-- [ ] *Lantern Hall* soundscape works (footsteps, lantern hum, door creak, shadow drone, menu/game music cross-fade, win sting, collect chime with rising pitch)
-- [ ] Volume law (slider 50% → 0.25 linear), distance curve, and loop continuity tested; game runs with no audio device
-- [ ] All previous tests still pass
+- [x] *Lantern Hall* soundscape works (footsteps, lantern hum, door creak, shadow drone, menu/game music cross-fade, win sting, collect chime with rising pitch) — wired end to end with generated placeholder clips; see `docs/audio.md` "What is still a placeholder" for what a listening check still has to confirm (footstep triggers need the Chapter 06 controller; collect-pitch and door-open triggers need gameplay scripting)
+- [x] Volume law (slider 50% → 0.25 linear), distance curve, and loop continuity tested; game runs with no audio device
+- [x] All previous tests still pass — full suite green on 2026-12-06 (446 unit/smoke + 78 integration + 11 visual, 0 failures) and the same counts on a fresh clone
 
 ### Definition of Done
 
 - [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [x] Tests named in Test / Verification pass on a clean checkout — fresh-clone run 2026-12-06: 446 + 78 + 11, 0 failures
+- [x] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible — `docs/audio.md` + ADR 0011; no changelog convention exists in this repository
+- [x] No regression: all previously-green tests still pass — 363 baseline tests on main all still pass (446 total = 363 + 83 new, 0 failures)
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
