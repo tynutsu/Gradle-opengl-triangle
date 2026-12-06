@@ -897,16 +897,16 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement Play/Pause/Stop with an in-memory snapshot
-- [ ] Implement Stop restoring the scene file byte-identically
-- [ ] Document the Phase 3 Play scope in the editor help/tooltips
+- [x] Implement Play/Pause/Stop with an in-memory snapshot
+- [x] Implement Stop restoring the scene file byte-identically
+- [x] Document the Phase 3 Play scope in the editor help/tooltips
 
 ### Acceptance Criteria
 
-- [ ] Play → Stop restores the scene file byte-identically
-- [ ] No crash on empty-scene Play or double Play
+- [x] Play → Stop restores the scene file byte-identically
+- [x] No crash on empty-scene Play or double Play
 - [ ] A first-time user builds a lit room (floor, walls, light, PlayerStart) and saves it in < 10 minutes using only tooltips (preview scope: no walking yet)
-- [ ] All previous tests still pass
+- [x] All previous tests still pass
 
 ### Definition of Done
 

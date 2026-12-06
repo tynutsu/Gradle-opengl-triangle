@@ -329,6 +329,111 @@ public class EditorInteractionTest {
                 "A drop outside the viewport must say so, got '" + harness.state.status + "'");
     }
 
+    private static InputSnapshot shiftKey(String key) {
+        return new InputSnapshot(0, 0, false, false, false,
+                false, false, false, false, 0, Set.of(), Set.of(key), "",
+                true, false, false);
+    }
+
+    @Test
+    void f5StartsPlayAndShiftF5StopsRestoringByteIdentical() {
+        Scene scene = sceneWithCube();
+        String before = new SceneSerializer().toJson(scene);
+        Harness harness = new Harness(scene, Path.of("interaction.scene.json"));
+
+        harness.frame(key("F5"));
+        assertTrue(harness.state.playMode.isPlaying());
+
+        // A system moving an entity mid-play: the change Stop must undo.
+        scene.getComponent(scene.getEntity(1), Transform.class).setPosition(new Vec3(5, 0, -3));
+        assertFalse(before.equals(new SceneSerializer().toJson(scene)));
+
+        harness.frame(shiftKey("F5"));
+        assertTrue(harness.state.playMode.isEditing());
+        assertEquals(before, new SceneSerializer().toJson(scene));
+        assertTrue(harness.state.status.contains("restored exactly"),
+                "Stop must say the scene was restored, got '" + harness.state.status + "'");
+    }
+
+    @Test
+    void doubleF5IsANoOp() {
+        Harness harness = new Harness(sceneWithCube(), Path.of("interaction.scene.json"));
+        harness.frame(key("F5"));
+        assertTrue(harness.state.playMode.isPlaying());
+        harness.frame(key("F5"));
+        assertTrue(harness.state.playMode.isPlaying());
+        assertTrue(harness.state.status.contains("Already playing"),
+                "A second Play must say so, got '" + harness.state.status + "'");
+        harness.frame(shiftKey("F5"));
+        assertTrue(harness.state.playMode.isEditing());
+    }
+
+    @Test
+    void emptyScenePlayDoesNotCrash() {
+        Harness harness = new Harness(new Scene("Empty"), Path.of("empty.scene.json"));
+        harness.frame(key("F5"));
+        assertTrue(harness.state.playMode.isPlaying());
+        harness.idle();
+        harness.frame(shiftKey("F5"));
+        assertTrue(harness.state.playMode.isEditing());
+        assertEquals(0, harness.state.scene.entityCount());
+    }
+
+    @Test
+    void deleteIsIgnoredWhilePlaying() {
+        Scene scene = sceneWithCube();
+        Harness harness = new Harness(scene, Path.of("interaction.scene.json"));
+        harness.selection.select(scene.getEntity(1));
+        harness.frame(key("F5"));
+        harness.frame(key("DELETE"));
+        assertNotNull(scene.getEntity(1), "Delete must not act while playing");
+        harness.frame(shiftKey("F5"));
+        assertNotNull(scene.getEntity(1));
+    }
+
+    @Test
+    void ctrlSDoesNotSaveWhilePlaying(@TempDir Path temp) throws Exception {
+        Scene scene = sceneWithCube();
+        Path file = temp.resolve("interaction.scene.json");
+        new SceneSerializer().save(scene, file);
+        String before = Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
+        Harness harness = new Harness(scene, file);
+        harness.frame(key("F5"));
+        harness.frame(ctrlKey("S"));
+        assertEquals(before, Files.readString(file, java.nio.charset.StandardCharsets.UTF_8),
+                "Ctrl-S must not save while playing");
+        harness.frame(shiftKey("F5"));
+    }
+
+    @Test
+    void toolbarPlayPauseAndStopButtons() {
+        Harness harness = new Harness(sceneWithCube(), Path.of("interaction.scene.json"));
+        // Play, last in the toolbar (898, 24, 52, 24).
+        harness.click(924, 36);
+        assertTrue(harness.state.playMode.isPlaying());
+        // Pause, first in the playing toolbar (8, 24, 56, 24).
+        harness.click(36, 36);
+        assertTrue(harness.state.playMode.isPaused());
+        // Play again resumes; Stop, second in the playing toolbar (70, 24, 52, 24).
+        harness.click(36, 36);
+        assertTrue(harness.state.playMode.isPlaying());
+        harness.click(96, 36);
+        assertTrue(harness.state.playMode.isEditing());
+    }
+
+    @Test
+    void toolbarStopButtonRestoresByteIdentical() {
+        Scene scene = sceneWithCube();
+        String before = new SceneSerializer().toJson(scene);
+        Harness harness = new Harness(scene, Path.of("interaction.scene.json"));
+        harness.click(924, 36);
+        assertTrue(harness.state.playMode.isPlaying());
+        scene.getComponent(scene.getEntity(1), Transform.class).setPosition(new Vec3(5, 0, -3));
+        harness.click(96, 36);
+        assertTrue(harness.state.playMode.isEditing());
+        assertEquals(before, new SceneSerializer().toJson(scene));
+    }
+
     @Test
     void pickModeAppliesAMaterialAndRefusesATexture(@TempDir Path temp) throws Exception {
         Harness harness = browserHarness(temp);

@@ -210,4 +210,40 @@ public class UiContextTest {
         assertEquals("first", ((UiDrawList.Text) commands.get(0)).text());
         assertEquals("second", ((UiDrawList.Text) commands.get(1)).text());
     }
+
+    @Test
+    void tooltipShowsOnlyForTheHoveredWidget() {
+        UiContext ui = new UiContext();
+        UiRect rect = new UiRect(10, 10, 100, 24);
+
+        ui.beginFrame(mouseAt(50, 20));
+        ui.tooltip("Play (F5) - preview the game", rect);
+        assertEquals("Play (F5) - preview the game", ui.hoveredTooltip());
+        ui.endFrame();
+
+        ui.beginFrame(mouseAt(500, 500));
+        ui.tooltip("Play (F5) - preview the game", rect);
+        assertEquals(null, ui.hoveredTooltip());
+        ui.endFrame();
+    }
+
+    @Test
+    void tooltipRecordsNothingIntoTheDrawList() {
+        UiContext ui = new UiContext();
+        ui.beginFrame(mouseAt(50, 20));
+        ui.tooltip("Play (F5) - preview the game", new UiRect(10, 10, 100, 24));
+        ui.label("after", 0, 0);
+        List<UiDrawList.Command> commands = ui.endFrame().commands();
+        assertEquals(1, commands.size());
+        assertEquals("after", ((UiDrawList.Text) commands.get(0)).text());
+    }
+
+    @Test
+    void tooltipNeedsNonBlankText() {
+        UiContext ui = new UiContext();
+        ui.beginFrame(mouseAt(50, 20));
+        assertThrows(IllegalArgumentException.class,
+                () -> ui.tooltip("  ", new UiRect(10, 10, 100, 24)));
+        ui.endFrame();
+    }
 }

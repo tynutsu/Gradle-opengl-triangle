@@ -131,6 +131,39 @@ public final class Scene {
         return entities.size();
     }
 
+    /**
+     * Replaces this scene's contents with another scene's —
+     * entities (with their ids), components, unknown components,
+     * editor block, fog and id assignment, all copied as-is.
+     * Play mode (Chapter 04 §4.7) restores into the live scene
+     * object this way: the scene file is byte-identical to before
+     * Play, and the selection and undo stack — which hold this
+     * scene object — keep working against the restored contents,
+     * instead of pointing at a discarded scene. The source is
+     * untouched. Copying into itself is a no-op.
+     */
+    public void copyFrom(Scene other) {
+        if (other == this) {
+            return;
+        }
+        entities.clear();
+        components.clear();
+        unknownComponents.clear();
+        byName.clear();
+        entities.putAll(other.entities);
+        for (Map.Entry<Entity, Map<Class<? extends Component>, Component>> entry
+                : other.components.entrySet()) {
+            components.put(entry.getKey(), new HashMap<>(entry.getValue()));
+        }
+        for (Map.Entry<Entity, Map<String, JsonNode>> entry : other.unknownComponents.entrySet()) {
+            unknownComponents.put(entry.getKey(), new LinkedHashMap<>(entry.getValue()));
+        }
+        byName.putAll(other.byName);
+        editorBlock = other.editorBlock;
+        fog = other.fog;
+        nextId = other.nextId;
+    }
+
     /** Removes every entity and resets id assignment. */
     public void clear() {
         entities.clear();

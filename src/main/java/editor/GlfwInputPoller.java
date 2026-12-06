@@ -15,6 +15,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F2;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F5;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_HOME;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT;
@@ -72,6 +73,7 @@ public final class GlfwInputPoller {
             Map.entry(GLFW_KEY_Y, "Y"),
             Map.entry(GLFW_KEY_C, "C"),
             Map.entry(GLFW_KEY_F2, "F2"),
+            Map.entry(GLFW_KEY_F5, "F5"),
             Map.entry(GLFW_KEY_F, "F"),
             Map.entry(GLFW_KEY_HOME, "HOME"),
             Map.entry(GLFW_KEY_LEFT_BRACKET, "LEFT_BRACKET"),
