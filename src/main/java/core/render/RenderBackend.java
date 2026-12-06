@@ -125,6 +125,17 @@ public interface RenderBackend {
         /** Asks the window to close (the main loop exits at the next frame check). */
         void requestClose();
         void setViewport(int x, int y, int width, int height);
+        /**
+         * The native window handle, for input only. The editor
+         * (Chapter 04 §4.3) reads GLFW input directly in Phase 3 —
+         * action maps arrive in Phase 5 — and it needs the window
+         * to poll. Returns -1 when the backend has no native
+         * window handle to hand out (e.g. GLES, Issue 36). Never
+         * used for GL calls: those stay behind this interface.
+         */
+        default long windowHandle() {
+            return -1;
+        }
         /** The driver version string, for the startup log. */
         String versionString();
         /**
