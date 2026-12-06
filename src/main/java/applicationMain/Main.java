@@ -3,6 +3,9 @@ package applicationMain;
 import assets.AssetDatabase;
 import assets.AssetRecord;
 import assets.HotReloadService;
+import audio.AudioManager;
+import audio.AudioSystem;
+import audio.ReverbPreset;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import core.Config;
@@ -121,6 +124,13 @@ public class Main {
 
         HotReloadService hotReload = startHotReload(config);
 
+        // Phase 4 (Issue 14): audio starts on its own thread
+        // before the window opens, so the first frame already
+        // has sound. A machine with no audio device plays
+        // silently (WARN, null-device fallback) — never a crash.
+        AudioManager audioManager = AudioManager.create(
+                config.audioSettings(), ASSETS_ROOT, Config.USER_PATH);
+
         DesktopGlBackend backend = new DesktopGlBackend();
         RenderBackend.Context currentContext = backend.createContext(
                 config.windowWidth(), config.windowHeight(), config.windowTitle(), true);
@@ -137,12 +147,19 @@ public class Main {
         }
         LOGGER.info("Loaded scene '{}' ({} entities) from {}", scene.name(), scene.entityCount(), scenePath);
 
+        // The scene's reverb preset (Chapter 05 §5.5); an
+        // unknown name falls back to "none" with a WARN.
+        audioManager.setReverbPreset(ReverbPreset.fromName(scene.audioReverbPreset()));
+
         PbrRenderer renderer = new PbrRenderer(backend, ASSETS_ROOT);
         wireHotReload(hotReload, renderer);
         renderer.preload(scene);
 
         SystemScheduler scheduler = new SystemScheduler();
         scheduler.add(new TransformSystem(), 0);
+        AudioSystem audioSystem = new AudioSystem(audioManager);
+        scheduler.add(audioSystem, 1);
+        audioSystem.startPlay();
 
         long startedAtMillis = System.currentTimeMillis();
         long frames = 0;
@@ -152,11 +169,14 @@ public class Main {
             float deltaTimeSeconds = (nowNanos - lastFrameNanos) / 1_000_000_000.0f;
             lastFrameNanos = nowNanos;
             scheduler.update(scene, deltaTimeSeconds);
+            audioManager.update(deltaTimeSeconds);
             renderer.render(scene, currentContext);
             currentContext.swapBuffers();
             frames++;
         }
 
+        audioSystem.stopPlay();
+        audioManager.shutdown();
         renderer.clear();
         currentContext.close();
         context = null;

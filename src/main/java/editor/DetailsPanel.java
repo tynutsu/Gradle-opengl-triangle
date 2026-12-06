@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import audio.AudioBus;
+import audio.AudioManager;
+import audio.AudioSource;
 import renderEngine.Srgb;
 import scene.Camera;
 import scene.Entity;
@@ -109,6 +112,8 @@ public final class DetailsPanel {
         Entity entity = selection.single();
         y = buildName(ui, input, state, scene, entity, content, y);
         y = buildTransform(ui, state, scene, entity, content, y);
+        y = buildSection(ui, state, scene, entity, "AudioSource", content, y,
+                startY -> buildAudio(ui, input, state, scene, entity, content, startY));
         y = buildSection(ui, state, scene, entity, "Camera", content, y,
                 startY -> buildCamera(ui, state, scene, entity, content, startY));
         y = buildSection(ui, state, scene, entity, "IrradianceProbe", content, y,
@@ -940,6 +945,120 @@ public final class DetailsPanel {
                     }
                 });
         return y;
+    }
+
+    /**
+     * The audio source section (Chapter 05 §5.3): clip picker,
+     * volume / pitch / distances / rolloff, bus, loop /
+     * spatial / playOnAwake, and two preview buttons — "Play
+     * clip" plays this source's clip once from its position,
+     * "Test sound" plays the named reference clip
+     * (Chapter 05 §5.8) on this source's bus. Both are
+     * previews only: they do not start Play mode and do not
+     * touch the scene, so they need no undo entry.
+     */
+    private static float buildAudio(UiContext ui, InputSnapshot input, EditorApp.EditorState state,
+                                    Scene scene, Entity entity, UiRect content, float y) {
+        AudioSource source = scene.getComponent(entity, AudioSource.class);
+        if (source == null) {
+            return y;
+        }
+        y = removeButton(ui, state, scene, entity, AudioSource.class, content, y);
+        String base = fieldId(entity, "audio");
+        y = assetRow(ui, input, base + ".clip", "Clip", source.clipAssetId(), content, y, state,
+                assetId -> execute(state, new SetPropertyCommand(scene, entity, AudioSource.class,
+                        source, source.withClip(assetId),
+                        "Set audio clip of " + scene.nameOf(entity))));
+        y = audioScalarRow(ui, base + ".volume", "Volume", source.volume(), 0.05f,
+                content, y, state, scene, entity, source,
+                (s, v) -> s.withVolume(Math.min(2f, Math.max(0f, v))));
+        y = audioScalarRow(ui, base + ".pitch", "Pitch", source.pitch(), 0.05f,
+                content, y, state, scene, entity, source,
+                (s, v) -> s.withPitch(Math.min(4f, Math.max(0.01f, v))));
+        UiContext.DropdownEdit bus = ui.dropdown(base + ".bus",
+                List.of("MASTER", "MUSIC", "SFX", "AMBIENT", "VOICE"), source.bus().name(),
+                new UiRect(content.x(), y, content.width(), ROW));
+        y += ROW;
+        if (bus.changed()) {
+            execute(state, new SetPropertyCommand(scene, entity, AudioSource.class,
+                    source, source.withBus(AudioBus.valueOf(bus.value())),
+                    "Set audio bus of " + scene.nameOf(entity)));
+        }
+        boolean loop = ui.checkbox(base + ".loop", "Loop", source.loop(),
+                new UiRect(content.x(), y, content.width(), ROW));
+        y += ROW;
+        if (loop != source.loop()) {
+            execute(state, new SetPropertyCommand(scene, entity, AudioSource.class,
+                    source, source.withLoop(loop),
+                    "Set audio loop of " + scene.nameOf(entity)));
+        }
+        boolean spatial = ui.checkbox(base + ".spatial", "Spatial", source.spatial(),
+                new UiRect(content.x(), y, content.width(), ROW));
+        y += ROW;
+        if (spatial != source.spatial()) {
+            execute(state, new SetPropertyCommand(scene, entity, AudioSource.class,
+                    source, source.withSpatial(spatial),
+                    "Set audio spatial of " + scene.nameOf(entity)));
+        }
+        boolean playOnAwake = ui.checkbox(base + ".playOnAwake", "Play on awake",
+                source.playOnAwake(), new UiRect(content.x(), y, content.width(), ROW));
+        y += ROW;
+        if (playOnAwake != source.playOnAwake()) {
+            execute(state, new SetPropertyCommand(scene, entity, AudioSource.class,
+                    source, source.withPlayOnAwake(playOnAwake),
+                    "Set audio play on awake of " + scene.nameOf(entity)));
+        }
+        y = audioScalarRow(ui, base + ".minDistance", "Min distance", source.minDistance(), 0.5f,
+                content, y, state, scene, entity, source,
+                (s, v) -> s.withMinDistance(Math.max(0.01f, v)));
+        y = audioScalarRow(ui, base + ".maxDistance", "Max distance", source.maxDistance(), 1.0f,
+                content, y, state, scene, entity, source,
+                (s, v) -> s.withMaxDistance(Math.max(s.minDistance(), v)));
+        y = audioScalarRow(ui, base + ".rolloff", "Rolloff", source.rolloff(), 0.1f,
+                content, y, state, scene, entity, source,
+                (s, v) -> s.withRolloff(Math.max(0f, v)));
+        if (state.audioManager != null) {
+            if (ui.button(base + ".playClip", "Play clip",
+                    new UiRect(content.x(), y, content.width() / 2, ROW))) {
+                Transform transform = scene.getComponent(entity, Transform.class);
+                Vec3 position = transform == null ? Vec3.ZERO : transform.worldPosition();
+                state.audioManager.play(source.clipAssetId(),
+                        new AudioManager.AudioPlayParams(source.bus(), source.volume(),
+                                source.pitch(), false, source.spatial(), position, Vec3.ZERO,
+                                source.minDistance(), source.maxDistance(), source.rolloff()));
+                state.status = "Playing '" + source.clipAssetId() + "'";
+            }
+            if (ui.button(base + ".testSound", "Test sound",
+                    new UiRect(content.x() + content.width() / 2, y, content.width() / 2, ROW))) {
+                state.audioManager.playTestSound(source.bus());
+                state.status = "Test sound on " + source.bus() + " bus";
+            }
+            y += ROW;
+        }
+        return y;
+    }
+
+    /** One float field of an AudioSource, as a scalar row with live scrub and one undo entry. */
+    private static float audioScalarRow(UiContext ui, String id, String label, float value, float step,
+                                        UiRect content, float y, EditorApp.EditorState state,
+                                        Scene scene, Entity entity, AudioSource source,
+                                        java.util.function.BiFunction<AudioSource, Float, AudioSource> edit) {
+        return scalarRow(ui, id, label, value, step, content, y, state,
+                new ScalarEdit() {
+                    @Override
+                    public void applyLive(float v) {
+                        scene.addComponent(entity, edit.apply(source, v));
+                    }
+
+                    @Override
+                    public void commit(float before, float after, boolean alreadyApplied) {
+                        commitProperty(state, new SetPropertyCommand(scene, entity,
+                                AudioSource.class, edit.apply(source, before),
+                                edit.apply(source, after),
+                                "Set " + label.toLowerCase(Locale.ROOT) + " of "
+                                        + scene.nameOf(entity)), alreadyApplied);
+                    }
+                });
     }
 
     private static float buildAddComponent(UiContext ui, EditorApp.EditorState state,

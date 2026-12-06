@@ -1,0 +1,228 @@
+{
+  "format" : "engine-scene",
+  "formatVersion" : 1,
+  "name" : "Lantern Hall — Audio",
+  "audio" : {
+    "reverbPreset" : "hall"
+  },
+  "entities" : [ {
+    "id" : 1,
+    "name" : "Main Camera",
+    "components" : {
+      "Camera" : {
+        "projection" : "perspective",
+        "fovDegrees" : 60.000000,
+        "orthoHalfHeight" : 5.000000,
+        "near" : 0.100000,
+        "far" : 100.000000,
+        "isMain" : true
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.600000, 5.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 2,
+    "name" : "PlayerStart",
+    "components" : {
+      "Transform" : {
+        "position" : [ 0.000000, 1.600000, 5.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 3,
+    "name" : "Ground",
+    "components" : {
+      "MeshRenderer" : {
+        "mesh" : "primitive:plane",
+        "material" : "materials/checker-ground.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.000000, 0.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 12.000000, 1.000000, 12.000000 ]
+      }
+    }
+  }, {
+    "id" : 4,
+    "name" : "Sun",
+    "components" : {
+      "Light" : {
+        "type" : "DIRECTIONAL",
+        "colour" : [ 1.000000, 0.960000, 0.880000 ],
+        "intensity" : 3.000000,
+        "range" : 10.000000,
+        "innerConeDegrees" : 25.000000,
+        "outerConeDegrees" : 40.000000,
+        "castShadow" : true,
+        "shadowMapSize" : 1024
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 0.000000, 0.000000 ],
+        "rotation" : [ -50.000000, 35.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
+  }, {
+    "id" : 5,
+    "name" : "Lantern_1",
+    "components" : {
+      "AudioSource" : {
+        "clip" : "audio/ambient/lantern-hum.ogg",
+        "volume" : 0.800000,
+        "pitch" : 1.000000,
+        "loop" : true,
+        "spatial" : true,
+        "playOnAwake" : true,
+        "minDistance" : 1.000000,
+        "maxDistance" : 12.000000,
+        "rolloff" : 1.000000,
+        "bus" : "AMBIENT",
+        "occlusion" : 0.000000
+      },
+      "Light" : {
+        "type" : "POINT",
+        "colour" : [ 1.000000, 0.450000, 0.200000 ],
+        "intensity" : 4.000000,
+        "range" : 6.000000,
+        "innerConeDegrees" : 25.000000,
+        "outerConeDegrees" : 40.000000,
+        "castShadow" : false,
+        "shadowMapSize" : 1024
+      },
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/lantern.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ -3.000000, 1.200000, -2.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.300000, 0.300000, 0.300000 ]
+      }
+    }
+  }, {
+    "id" : 6,
+    "name" : "Lantern_2",
+    "components" : {
+      "AudioSource" : {
+        "clip" : "audio/ambient/lantern-hum.ogg",
+        "volume" : 0.800000,
+        "pitch" : 1.000000,
+        "loop" : true,
+        "spatial" : true,
+        "playOnAwake" : true,
+        "minDistance" : 1.000000,
+        "maxDistance" : 12.000000,
+        "rolloff" : 1.000000,
+        "bus" : "AMBIENT",
+        "occlusion" : 0.000000
+      },
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/lantern.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.200000, -4.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.300000, 0.300000, 0.300000 ]
+      }
+    }
+  }, {
+    "id" : 7,
+    "name" : "Lantern_3",
+    "components" : {
+      "AudioSource" : {
+        "clip" : "audio/ambient/lantern-hum.ogg",
+        "volume" : 0.800000,
+        "pitch" : 1.000000,
+        "loop" : true,
+        "spatial" : true,
+        "playOnAwake" : true,
+        "minDistance" : 1.000000,
+        "maxDistance" : 12.000000,
+        "rolloff" : 1.000000,
+        "bus" : "AMBIENT",
+        "occlusion" : 0.000000
+      },
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/lantern.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 3.000000, 1.200000, -2.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.300000, 0.300000, 0.300000 ]
+      }
+    }
+  }, {
+    "id" : 8,
+    "name" : "Door",
+    "components" : {
+      "AudioSource" : {
+        "clip" : "audio/sfx/door-creak.wav",
+        "volume" : 1.000000,
+        "pitch" : 1.000000,
+        "loop" : false,
+        "spatial" : true,
+        "playOnAwake" : false,
+        "minDistance" : 1.000000,
+        "maxDistance" : 30.000000,
+        "rolloff" : 1.000000,
+        "bus" : "SFX",
+        "occlusion" : 0.000000
+      },
+      "MeshRenderer" : {
+        "mesh" : "primitive:cube",
+        "material" : "materials/ground.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.500000, -6.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.500000, 3.000000, 0.200000 ]
+      }
+    }
+  }, {
+    "id" : 9,
+    "name" : "Shadow",
+    "components" : {
+      "AudioSource" : {
+        "clip" : "audio/ambient/shadow-drone.ogg",
+        "volume" : 0.700000,
+        "pitch" : 1.000000,
+        "loop" : true,
+        "spatial" : true,
+        "playOnAwake" : true,
+        "minDistance" : 1.000000,
+        "maxDistance" : 20.000000,
+        "rolloff" : 1.000000,
+        "bus" : "AMBIENT",
+        "occlusion" : 0.000000
+      },
+      "MeshRenderer" : {
+        "mesh" : "primitive:sphere",
+        "material" : "materials/calib-0.material.json",
+        "visible" : true,
+        "layer" : 0
+      },
+      "Transform" : {
+        "position" : [ 4.000000, 1.000000, -3.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 0.500000, 1.000000, 0.500000 ]
+      }
+    }
+  } ]
+}

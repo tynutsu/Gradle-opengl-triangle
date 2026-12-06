@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import audio.AudioManager;
+import audio.AudioSource;
 import scene.Camera;
 import scene.Component;
 import scene.IrradianceProbe;
@@ -40,7 +42,9 @@ public final class ComponentTypes {
                     100.0f, false, true, 0)),
             new Descriptor("TextRenderer", () -> new TextRenderer("Text", 0.25f, Vec3.ONE,
                     false, true, 0)),
-            new Descriptor("IrradianceProbe", () -> new IrradianceProbe(5.0f)));
+            new Descriptor("IrradianceProbe", () -> new IrradianceProbe(5.0f)),
+            new Descriptor("AudioSource", () -> new AudioSource(
+                    AudioManager.TEST_SOUND_CLIP)));
 
     private ComponentTypes() {
     }
@@ -72,6 +76,7 @@ public final class ComponentTypes {
             case "SpriteRenderer" -> scene.hasComponent(entity, SpriteRenderer.class);
             case "TextRenderer" -> scene.hasComponent(entity, TextRenderer.class);
             case "IrradianceProbe" -> scene.hasComponent(entity, IrradianceProbe.class);
+            case "AudioSource" -> scene.hasComponent(entity, AudioSource.class);
             default -> false;
         };
     }
