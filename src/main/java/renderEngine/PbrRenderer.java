@@ -158,6 +158,18 @@ public final class PbrRenderer {
         return postProcessingSettings;
     }
 
+    /**
+     * Overrides the procedural sky's colours — the editor's
+     * darker background (2026-12-07 editor UI review, finding
+     * 7: the white triangle was 9 RGB steps from its light
+     * background). The game never calls this and keeps the
+     * light sky. Note the clear colour is not the background:
+     * the sky shader covers the whole target after the clear.
+     */
+    public void setSkyColours(scene.Vec3 zenith, scene.Vec3 horizon) {
+        lighting.setSkyColours(zenith, horizon);
+    }
+
     /** Video settings (Chapter 07 §7.3): whether shadow maps render at all. */
     public void setShadowsEnabled(boolean enabled) {
         shadowsEnabled = enabled;

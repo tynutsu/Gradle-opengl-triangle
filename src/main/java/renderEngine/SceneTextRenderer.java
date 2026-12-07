@@ -79,6 +79,10 @@ final class SceneTextRenderer {
             backend.useProgram(program);
             backend.setMat4(program, "uView", camera.view().toArray());
             backend.setMat4(program, "uProjection", camera.projection().toArray());
+            // World-space text renders near the atlas's baked size,
+            // so the smoothing scale stays 1 — the scale is a UI
+            // concern (UiRenderer sets sizePx / 42 for small text).
+            backend.setFloat(program, "uSmoothScale", 1.0f);
             backend.setInt(program, "uFontAtlas", 0);
             backend.bindTexture(atlasTexture, 0);
             for (TextDraw draw : draws) {

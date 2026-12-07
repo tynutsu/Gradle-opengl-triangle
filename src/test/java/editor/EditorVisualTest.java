@@ -43,8 +43,9 @@ import static org.lwjgl.opengl.GL11.glReadPixels;
  * image before committing it.
  *
  * <p>Point checks pin the layout independently of the golden: the
- * toolbar title bar, the outliner panel, and a viewport pixel that
- * must be scene (sky), not panel.
+ * toolbar background below the button row, the outliner panel,
+ * and a viewport pixel that must be the editor's dark sky, not
+ * a panel colour.
  */
 @Tag("visual")
 public class EditorVisualTest {
@@ -100,13 +101,21 @@ public class EditorVisualTest {
             state.database = database;
             EditorLayout.Regions regions = layout.regions(WIDTH, HEIGHT);
             UiContext ui = new UiContext();
+            UiRenderer uiRenderer = new UiRenderer(backend);
+            // The editor sizes its buttons from real font
+            // metrics — the visual test does the same, so the
+            // golden shows the real toolbar, not the estimate's.
+            ui.setTextMetrics(uiRenderer::textWidth);
             UiDrawList drawList = EditorApp.buildUi(ui, InputSnapshot.idle(), state,
                     selection, camera, regions);
             PbrRenderer renderer = new PbrRenderer(backend, Paths.get("assets"));
+            // The editor's darker sky (2026-12-07 editor UI
+            // review, finding 7) — the visual test renders what
+            // the editor renders.
+            renderer.setSkyColours(EditorApp.EDITOR_SKY_ZENITH, EditorApp.EDITOR_SKY_HORIZON);
             renderer.preload(scene);
             float aspect = regions.viewport().width() / regions.viewport().height();
             renderer.render(scene, context, camera.resolvedCamera(aspect), aspect);
-            UiRenderer uiRenderer = new UiRenderer(backend);
             uiRenderer.render(drawList, WIDTH, HEIGHT);
             glFinish();
 
@@ -119,9 +128,13 @@ public class EditorVisualTest {
             context.close();
         }
 
-        // Toolbar title bar (30, 32, 38) at the top centre.
-        int[] toolbarPixel = pixelAt(frame, 512, 10);
-        assertClose(toolbarPixel, new int[]{30, 32, 38, 255}, "toolbar title bar");
+        // Toolbar background (42, 45, 52) below the button row:
+        // the toolbar has no title bar any more (2026-12-07
+        // editor UI review, finding 1 — the title bar pushed
+        // the buttons out of the toolbar), so the old title-bar
+        // point now reads the panel background.
+        int[] toolbarPixel = pixelAt(frame, 512, 40);
+        assertClose(toolbarPixel, new int[]{42, 45, 52, 255}, "toolbar background");
         // Outliner search field (30, 32, 38), right side.
         int[] searchPixel = pixelAt(frame, 900, 90);
         assertClose(searchPixel, new int[]{30, 32, 38, 255}, "outliner search field");
@@ -131,12 +144,20 @@ public class EditorVisualTest {
         // Details panel background (42, 45, 52), below the component list.
         int[] detailsPixel = pixelAt(frame, 900, 300);
         assertClose(detailsPixel, new int[]{42, 45, 52, 255}, "details panel");
-        // Viewport top: the reference scene's sky, light blue —
-        // nothing like the dark panel colours. Past the overlay
-        // chip (430 wide, top-left), so it reads the render.
+        // Viewport top: the editor's dark sky — dark, still
+        // bluish, nothing like the old light-blue sky. Past the
+        // overlay chip (measured width now, top-left), so it
+        // reads the render.
         int[] viewportPixel = pixelAt(frame, 600, 60);
-        assertTrue(viewportPixel[2] > 150,
-                "Viewport top should be sky, got " + java.util.Arrays.toString(viewportPixel));
+        // Measured dark sky: (124, 141, 166) editing, (109, 126,
+        // 153) playing — dark, still bluish, nothing like the old
+        // light-blue sky (~190, 220, 240).
+        assertTrue(viewportPixel[0] < 150 && viewportPixel[1] < 170 && viewportPixel[2] < 190,
+                "Viewport top should be the editor's dark sky, got "
+                        + java.util.Arrays.toString(viewportPixel));
+        assertTrue(viewportPixel[2] > viewportPixel[0] + 10,
+                "Viewport top should still read bluish, got "
+                        + java.util.Arrays.toString(viewportPixel));
 
         BufferedImage actual = frameToImage(frame, WIDTH, HEIGHT);
         Files.createDirectories(actualPath.getParent());
@@ -192,13 +213,15 @@ public class EditorVisualTest {
             scheduler.add(new scene.TransformSystem(), 0);
             scheduler.update(scene, 1f / 60f);
             UiContext ui = new UiContext();
+            UiRenderer uiRenderer = new UiRenderer(backend);
+            ui.setTextMetrics(uiRenderer::textWidth);
             UiDrawList drawList = EditorApp.buildUi(ui, InputSnapshot.idle(), state,
                     selection, camera, regions);
             PbrRenderer renderer = new PbrRenderer(backend, Paths.get("assets"));
+            renderer.setSkyColours(EditorApp.EDITOR_SKY_ZENITH, EditorApp.EDITOR_SKY_HORIZON);
             renderer.preload(scene);
             float aspect = regions.viewport().width() / regions.viewport().height();
             renderer.render(scene, context, PlayMode.gameCamera(scene, aspect), aspect);
-            UiRenderer uiRenderer = new UiRenderer(backend);
             uiRenderer.render(drawList, WIDTH, HEIGHT);
             glFinish();
 
@@ -211,17 +234,25 @@ public class EditorVisualTest {
             context.close();
         }
 
-        // Toolbar title bar (30, 32, 38) at the top centre.
-        int[] toolbarPixel = pixelAt(frame, 512, 10);
-        assertClose(toolbarPixel, new int[]{30, 32, 38, 255}, "toolbar title bar");
+        // Toolbar background (42, 45, 52) below the button row —
+        // no title bar any more (see the edit-mode test above).
+        int[] toolbarPixel = pixelAt(frame, 512, 40);
+        assertClose(toolbarPixel, new int[]{42, 45, 52, 255}, "toolbar background");
         // Outliner panel background (42, 45, 52), right side — the
         // banner panel, not the rows, while playing.
         int[] outlinerPixel = pixelAt(frame, 1000, 130);
         assertClose(outlinerPixel, new int[]{42, 45, 52, 255}, "outliner panel");
-        // Viewport top: the reference scene's sky, light blue.
+        // Viewport top: the editor's dark sky.
         int[] viewportPixel = pixelAt(frame, 600, 60);
-        assertTrue(viewportPixel[2] > 150,
-                "Viewport top should be sky, got " + java.util.Arrays.toString(viewportPixel));
+        // Measured dark sky: (124, 141, 166) editing, (109, 126,
+        // 153) playing — dark, still bluish, nothing like the old
+        // light-blue sky (~190, 220, 240).
+        assertTrue(viewportPixel[0] < 150 && viewportPixel[1] < 170 && viewportPixel[2] < 190,
+                "Viewport top should be the editor's dark sky, got "
+                        + java.util.Arrays.toString(viewportPixel));
+        assertTrue(viewportPixel[2] > viewportPixel[0] + 10,
+                "Viewport top should still read bluish, got "
+                        + java.util.Arrays.toString(viewportPixel));
 
         BufferedImage actual = frameToImage(frame, WIDTH, HEIGHT);
         Files.createDirectories(actualPath.getParent());

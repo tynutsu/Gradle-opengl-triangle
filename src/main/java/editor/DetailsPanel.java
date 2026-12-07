@@ -100,7 +100,14 @@ public final class DetailsPanel {
         Scene scene = state.scene;
         float y = content.y();
         if (selection.isEmpty()) {
+            // An empty panel says what to do (2026-12-07 editor
+            // UI review, finding 9): "Nothing selected" on its
+            // own is a dead end.
             ui.label("Nothing selected", content.x(), y);
+            ui.label("Click an entity in the outliner or viewport,",
+                    content.x(), y + 20, UiContext.BODY_TEXT_SIZE, UiContext.TEXT_DIM);
+            ui.label("or add one from the toolbar.",
+                    content.x(), y + 38, UiContext.BODY_TEXT_SIZE, UiContext.TEXT_DIM);
             ui.endPanel();
             return;
         }

@@ -21,8 +21,15 @@ import java.util.function.IntConsumer;
 
 import core.render.RenderBackend;
 
-/** Builds a single-channel signed-distance atlas from the bundled TrueType font. */
-final class SdfFontAtlas {
+/**
+ * Builds a single-channel signed-distance atlas from the bundled TrueType font.
+ *
+ * <p>Public since the 2026-12-07 editor UI polish: the UI toolkit needs
+ * real text measurement ({@link #textWidth}) instead of guessing
+ * {@code length * 8} per character, and the renderer is not the only
+ * caller that measures.
+ */
+public final class SdfFontAtlas {
 
     static final String FONT_RESOURCE = "/fonts/dejavu/DejaVuSans.ttf";
 
@@ -50,7 +57,8 @@ final class SdfFontAtlas {
         this.glyphs = Map.copyOf(glyphs);
     }
 
-    static SdfFontAtlas loadBundled() {
+    /** Loads the bundled DejaVu Sans atlas. */
+    public static SdfFontAtlas loadBundled() {
         try (InputStream input = SdfFontAtlas.class.getResourceAsStream(FONT_RESOURCE)) {
             if (input == null) {
                 throw new IllegalStateException("Required font resource is missing: " + FONT_RESOURCE);
@@ -132,6 +140,43 @@ final class SdfFontAtlas {
         rgba.flip();
         return new SdfFontAtlas(atlasWidth, atlasHeight, rgba,
                 metrics.getAscent(), metrics.getHeight(), glyphs);
+    }
+
+    /**
+     * The width of {@code text} rendered at {@code sizePx}, in the
+     * same units as {@link #meshData} lays it out: glyph advances
+     * summed at {@code sizePx / lineHeight} scale. A missing glyph
+     * counts as the replacement glyph; a tab counts as four spaces;
+     * a newline starts a new line, so multi-line text measures its
+     * longest line. Never negative; an empty string is 0.
+     */
+    public float textWidth(String text, float sizePx) {
+        if (text == null || text.isEmpty() || sizePx <= 0) {
+            return 0;
+        }
+        float scale = sizePx / lineHeight;
+        float spaceAdvance = glyphs.get((int) ' ').advance();
+        float cursorX = 0;
+        float widest = 0;
+        for (int offset = 0; offset < text.length();) {
+            int codePoint = text.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (codePoint == '\n') {
+                widest = Math.max(widest, cursorX);
+                cursorX = 0;
+                continue;
+            }
+            if (codePoint == '\t') {
+                cursorX += spaceAdvance * scale * 4;
+                continue;
+            }
+            Glyph glyph = glyphs.get(codePoint);
+            if (glyph == null) {
+                glyph = glyphs.get(REPLACEMENT_CHARACTER);
+            }
+            cursorX += glyph.advance() * scale;
+        }
+        return Math.max(widest, cursorX);
     }
 
     int width() {

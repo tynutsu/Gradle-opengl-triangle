@@ -40,10 +40,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 1024x576. Fails if any of them crashes, refuses wrongly, or
  * leaves the scene in a state undo cannot repair.
  *
- * <p>Rects at 1024x576: viewport (0,48,736,388); outliner rows
- * start y=110, 22 high; browser content y=468, cards from
- * (136,498,150,56) in steps of 158; save-prompt Save (156,253),
- * Don't Save (244,253), Cancel (332,253), each 24 high.
+ * <p>Rects at 1024x576: viewport (0,48,736,366 — the status bar
+ * took 22px); outliner rows start y=110, 22 high; browser
+ * content y=446, cards from (136,476,180,56) in steps of 188;
+ * save-prompt Save (156,242), Don't Save (244,242), Cancel
+ * (352,242), each 24 high; toolbar buttons y=8..32.
  */
 @Tag("integration")
 public class EditorInteractionTest {
@@ -194,7 +195,7 @@ public class EditorInteractionTest {
         scene.addComponent(scene.getEntity(1), new scene.Name("Renamed"));
         harness.state.dirty = true;
         harness.state.savePrompt = EditorApp.SavePrompt.CLOSE;
-        harness.click(196, 265);
+        harness.click(196, 254);
         assertEquals(EditorApp.SavePrompt.NONE, harness.state.savePrompt);
         assertTrue(harness.state.closing);
         assertFalse(harness.state.dirty);
@@ -213,7 +214,7 @@ public class EditorInteractionTest {
         scene.addComponent(scene.getEntity(1), new scene.Name("Renamed"));
         harness.state.dirty = true;
         harness.state.savePrompt = EditorApp.SavePrompt.CLOSE;
-        harness.click(294, 265);
+        harness.click(294, 254);
         assertEquals(EditorApp.SavePrompt.NONE, harness.state.savePrompt);
         assertTrue(harness.state.closing);
         Scene reloaded = new SceneSerializer().load(scenePath);
@@ -227,7 +228,7 @@ public class EditorInteractionTest {
         Harness harness = new Harness(scene, scenePath);
         harness.state.dirty = true;
         harness.state.savePrompt = EditorApp.SavePrompt.CLOSE;
-        harness.click(372, 265);
+        harness.click(372, 254);
         assertEquals(EditorApp.SavePrompt.NONE, harness.state.savePrompt);
         assertFalse(harness.state.closing);
         assertTrue(harness.state.dirty);
@@ -241,7 +242,7 @@ public class EditorInteractionTest {
         EditorApp.requestOpenScene(harness.state, temp.resolve("other.scene.json"));
         assertEquals(EditorApp.SavePrompt.OPEN, harness.state.savePrompt);
         assertNotNull(harness.state.pendingSceneOpen);
-        harness.click(372, 265);
+        harness.click(372, 254);
         assertEquals(EditorApp.SavePrompt.NONE, harness.state.savePrompt);
         assertNull(harness.state.pendingSceneOpen);
         assertFalse(harness.state.closing);
@@ -291,17 +292,17 @@ public class EditorInteractionTest {
     @Test
     void browserCardClickSelectsThenReimportReports(@TempDir Path temp) throws Exception {
         Harness harness = browserHarness(temp);
-        harness.click(211, 526);
+        harness.click(226, 504);
         assertEquals("materials/blue.material.json", harness.state.browserSelected);
-        harness.click(125, 480);
+        harness.click(116, 458);
         assertEquals("Reimported 'materials/blue.material.json'", harness.state.status);
     }
 
     @Test
     void browserDoubleClickSceneQueuesTheOpen(@TempDir Path temp) throws Exception {
         Harness harness = browserHarness(temp);
-        harness.click(527, 526);
-        harness.click(527, 526);
+        harness.click(602, 504);
+        harness.click(602, 504);
         assertEquals(temp.resolve("scenes/room.scene.json"), harness.state.pendingSceneOpen);
         assertEquals(EditorApp.SavePrompt.NONE, harness.state.savePrompt);
     }
@@ -310,7 +311,7 @@ public class EditorInteractionTest {
     void browserDragTextureToViewportPlacesASprite(@TempDir Path temp) throws Exception {
         Harness harness = browserHarness(temp);
         int before = harness.state.scene.entityCount();
-        harness.drag(685, 526, 368, 242);
+        harness.drag(790, 504, 368, 242);
         assertEquals(before + 1, harness.state.scene.entityCount());
         Entity placed = harness.state.scene.getEntity(before + 1);
         assertNotNull(placed, "The placed entity must exist");
@@ -323,7 +324,7 @@ public class EditorInteractionTest {
     void browserDragOutsideTheViewportPlacesNothing(@TempDir Path temp) throws Exception {
         Harness harness = browserHarness(temp);
         int before = harness.state.scene.entityCount();
-        harness.drag(685, 526, 900, 300);
+        harness.drag(790, 504, 900, 300);
         assertEquals(before, harness.state.scene.entityCount());
         assertTrue(harness.state.status.contains("nothing placed"),
                 "A drop outside the viewport must say so, got '" + harness.state.status + "'");
@@ -408,16 +409,16 @@ public class EditorInteractionTest {
     @Test
     void toolbarPlayPauseAndStopButtons() {
         Harness harness = new Harness(sceneWithCube(), Path.of("interaction.scene.json"));
-        // Play, last in the toolbar (898, 24, 52, 24).
-        harness.click(924, 36);
+        // Play, last in the toolbar (871, 8, 44, 24).
+        harness.click(893, 20);
         assertTrue(harness.state.playMode.isPlaying());
-        // Pause, first in the playing toolbar (8, 24, 56, 24).
-        harness.click(36, 36);
+        // Pause, first in the playing toolbar (8, 8, 52, 24).
+        harness.click(34, 20);
         assertTrue(harness.state.playMode.isPaused());
-        // Play again resumes; Stop, second in the playing toolbar (70, 24, 52, 24).
-        harness.click(36, 36);
+        // Play again resumes; Stop, second in the playing toolbar (62, 8, 44, 24).
+        harness.click(30, 20);
         assertTrue(harness.state.playMode.isPlaying());
-        harness.click(96, 36);
+        harness.click(84, 20);
         assertTrue(harness.state.playMode.isEditing());
     }
 
@@ -426,10 +427,10 @@ public class EditorInteractionTest {
         Scene scene = sceneWithCube();
         String before = new SceneSerializer().toJson(scene);
         Harness harness = new Harness(scene, Path.of("interaction.scene.json"));
-        harness.click(924, 36);
+        harness.click(893, 20);
         assertTrue(harness.state.playMode.isPlaying());
         scene.getComponent(scene.getEntity(1), Transform.class).setPosition(new Vec3(5, 0, -3));
-        harness.click(96, 36);
+        harness.click(84, 20);
         assertTrue(harness.state.playMode.isEditing());
         assertEquals(before, new SceneSerializer().toJson(scene));
     }
@@ -441,19 +442,21 @@ public class EditorInteractionTest {
         harness.selection.select(cube);
         harness.idle();
         // Expand the MeshRenderer section, then its material row's
-        // Pick button (952,440,64,24) — below the panel's content
-        // edge, but ui-minimal does not clip, so it still works.
-        harness.click(800, 380);
-        harness.click(984, 452);
+        // Pick button (952,418,64,24) — below the panel's content
+        // edge, so it is clipped from view (the ADR 0009 overflow,
+        // now a cut-off instead of a spill), but it is still built
+        // and clickable by coordinate.
+        harness.click(800, 358);
+        harness.click(984, 430);
         assertEquals("details:1:mesh.material", harness.state.pickField);
 
-        harness.click(369, 526);
+        harness.click(414, 504);
         assertEquals("materials/red.material.json",
                 harness.state.scene.getComponent(cube, MeshRenderer.class).materialAssetId());
         assertNull(harness.state.pickField);
 
-        harness.click(984, 452);
-        harness.click(685, 526);
+        harness.click(984, 430);
+        harness.click(790, 504);
         assertTrue(harness.state.status.contains("not a"),
                 "A texture cannot become a material, got '" + harness.state.status + "'");
         assertEquals("materials/red.material.json",

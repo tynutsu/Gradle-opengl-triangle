@@ -82,12 +82,14 @@ public class UiContextTest {
     @Test
     void sliderDragsAndClamps() {
         UiContext ui = new UiContext();
-        // Label takes the left 40% (80px of 200); the track starts
-        // at x=10+80=90 and is 200-80-8=112 wide. Clicking its
-        // middle (x=146) gives 0.5 -> 0.1 + 0.5 * 9.9 = 5.05.
+        // The label is measured ("Speed" is 5 * 14 * 0.57 = 40px
+        // at the estimate, + 8 padding = 48), the value "1x" takes
+        // 24px on the right, so the track starts at x=10+48+6=64
+        // and is 200-48-24-12-8=108 wide. Clicking its middle
+        // (x=118) gives 0.5 -> 0.1 + 0.5 * 9.9 = 5.05.
         UiRect rect = new UiRect(10, 10, 200, 24);
 
-        ui.beginFrame(clickAt(146, 20));
+        ui.beginFrame(clickAt(118, 20));
         float value = ui.slider("speed", "Speed", 1.0f, 0.1f, 10.0f, rect);
         ui.endFrame();
         assertEquals(5.05f, value, 0.01f);
@@ -245,5 +247,118 @@ public class UiContextTest {
         assertThrows(IllegalArgumentException.class,
                 () -> ui.tooltip("  ", new UiRect(10, 10, 100, 24)));
         ui.endFrame();
+    }
+
+    @Test
+    void textWidthFallsBackToAnEstimateWithoutMetrics() {
+        UiContext ui = new UiContext();
+        // The old length * 8 at 14 px, scaled by size.
+        assertEquals(5 * 14 * 0.57f, ui.textWidth("Speed", 14), 0.01f);
+        assertEquals(0, ui.textWidth("", 14), 0.001f);
+    }
+
+    @Test
+    void textWidthUsesInjectedMetrics() {
+        UiContext ui = new UiContext();
+        ui.setTextMetrics((text, sizePx) -> text.length() * 7.0f);
+        assertEquals(35, ui.textWidth("Speed", 14), 0.001f);
+    }
+
+    @Test
+    void ellipsizeKeepsTheExtensionAndUsesAsciiDots() {
+        UiContext ui = new UiContext();
+        ui.setTextMetrics((text, sizePx) -> text.length() * 7.0f);
+        // "triangle.scene.json" is 133 px at 7 px a char; at
+        // 100 px it must shorten, keep ".json", and use "..." —
+        // the SDF atlas has no U+2026 ellipsis (2026-12-07
+        // editor UI review, finding 15).
+        String shortened = ui.ellipsize("triangle.scene.json", 12, 100);
+        assertTrue(shortened.endsWith(".json"), "The extension must survive: " + shortened);
+        assertTrue(shortened.contains("..."), "The ellipsis must be ASCII: " + shortened);
+        assertTrue(!shortened.contains("…"), "No U+2026 ellipsis: " + shortened);
+        assertTrue(ui.textWidth(shortened, 12) <= 100,
+                "The shortened name must fit: " + shortened);
+        assertEquals("triangle.scene.json",
+                ui.ellipsize("triangle.scene.json", 12, 200));
+    }
+
+    @Test
+    void buttonLabelFitsWhenSizedFromMeasurement() {
+        UiContext ui = new UiContext();
+        ui.setTextMetrics((text, sizePx) -> text.length() * 7.0f);
+        String label = "Perspective";
+        float width = ui.textWidth(label, UiContext.TEXT_SIZE) + 2 * UiContext.PADDING;
+        UiRect rect = new UiRect(10, 10, width, UiContext.ROW_HEIGHT);
+
+        ui.beginFrame(mouseAt(0, 0));
+        ui.button("persp", label, rect);
+        List<UiDrawList.Command> commands = ui.endFrame().commands();
+
+        // The centred label must sit inside its button rect.
+        UiDrawList.Text text = null;
+        for (UiDrawList.Command command : commands) {
+            if (command instanceof UiDrawList.Text found) {
+                text = found;
+            }
+        }
+        assertTrue(text != null, "The button should draw its label");
+        assertTrue(text.x() >= rect.x(), "The label must not start left of the button");
+        assertTrue(text.x() + ui.textWidth(text.text(), text.sizePx()) <= rect.right() + 0.01f,
+                "The label must not run past the button's right edge");
+    }
+
+    @Test
+    void sliderLabelAndValueFitInsideTheSliderRect() {
+        UiContext ui = new UiContext();
+        ui.setTextMetrics((text, sizePx) -> text.length() * 7.0f);
+        // 170 px, the toolbar's Speed width: the old 100 px slot
+        // sliced the "d" off "Speed" (2026-12-07 editor UI
+        // review, finding 2).
+        UiRect rect = new UiRect(10, 10, 170, UiContext.ROW_HEIGHT);
+
+        ui.beginFrame(mouseAt(0, 0));
+        ui.slider("speed", "Speed", 1.0f, 0.1f, 10.0f, rect);
+        List<UiDrawList.Command> commands = ui.endFrame().commands();
+
+        List<UiDrawList.Text> texts = new java.util.ArrayList<>();
+        for (UiDrawList.Command command : commands) {
+            if (command instanceof UiDrawList.Text found) {
+                texts.add(found);
+            }
+        }
+        assertEquals(2, texts.size(), "The slider draws its label and its value");
+        for (UiDrawList.Text text : texts) {
+            assertTrue(text.x() >= rect.x(), "Slider text must not start left of the rect: "
+                    + text.text());
+            assertTrue(text.x() + ui.textWidth(text.text(), text.sizePx())
+                            <= rect.right() + 0.01f,
+                    "Slider text must not run past the rect's right edge: " + text.text());
+        }
+        assertEquals("Speed", texts.get(0).text());
+        assertEquals("1x", texts.get(1).text());
+    }
+
+    @Test
+    void disabledButtonDrawsDimmedAndNeverFires() {
+        UiContext ui = new UiContext();
+        UiRect rect = new UiRect(10, 10, 100, 24);
+
+        ui.beginFrame(clickAt(50, 20));
+        assertFalse(ui.button("reimport", "Reimport", rect, false));
+        ui.endFrame();
+
+        ui.beginFrame(releaseAt(50, 20));
+        assertFalse(ui.button("reimport", "Reimport", rect, false));
+        List<UiDrawList.Command> commands = ui.endFrame().commands();
+        // The disabled button draws its panel-coloured
+        // background, not the button background.
+        boolean dimmed = false;
+        for (UiDrawList.Command command : commands) {
+            if (command instanceof UiDrawList.Rect found
+                    && found.argb() == UiContext.PANEL_BG) {
+                dimmed = true;
+            }
+        }
+        assertTrue(dimmed, "A disabled button should draw dimmed");
     }
 }

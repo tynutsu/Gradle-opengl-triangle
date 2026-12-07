@@ -20,7 +20,7 @@ import java.util.List;
 public final class UiDrawList {
 
     /** One draw command. */
-    public sealed interface Command permits Rect, Text, Line {
+    public sealed interface Command permits Rect, Text, Line, Clip, ClipClear, Image {
     }
 
     /** A filled rectangle. */
@@ -41,6 +41,34 @@ public final class UiDrawList {
             implements Command {
     }
 
+    /**
+     * A scissor rect: every command after this one draws only
+     * inside it, until a {@link ClipClear} or the next Clip.
+     * Coordinates are UI pixels, y-down like everything else;
+     * the renderer flips them for GL. Panels push one for their
+     * content rect so an over-long label or row cannot spill
+     * onto the panel below (the 2026-12-07 editor UI review:
+     * nothing was clipped anywhere, so every overflow was
+     * silent).
+     */
+    public record Clip(float x, float y, float width, float height) implements Command {
+    }
+
+    /** Clears the scissor rect set by the last {@link Clip}. */
+    public record ClipClear() implements Command {
+    }
+
+    /**
+     * A textured quad: the image file at {@code imagePath}
+     * (repo-relative, e.g. a thumbnail under
+     * {@code assets/.thumbnails/}) drawn into the rect. The
+     * renderer loads and caches the texture; a file it cannot
+     * load draws nothing (and logs once), never a crash.
+     */
+    public record Image(float x, float y, float width, float height, String imagePath)
+            implements Command {
+    }
+
     private final List<Command> commands = new ArrayList<>();
 
     /** Adds a filled rect. */
@@ -56,6 +84,21 @@ public final class UiDrawList {
     /** Adds a line from (x1, y1) to (x2, y2), {@code thickness} pixels wide. */
     public void addLine(float x1, float y1, float x2, float y2, float thickness, int argb) {
         commands.add(new Line(x1, y1, x2, y2, thickness, argb));
+    }
+
+    /** Adds a scissor rect: later commands draw only inside it. */
+    public void addClip(float x, float y, float width, float height) {
+        commands.add(new Clip(x, y, width, height));
+    }
+
+    /** Clears the scissor rect set by the last {@link #addClip}. */
+    public void addClipClear() {
+        commands.add(new ClipClear());
+    }
+
+    /** Adds a textured quad for the image file at {@code imagePath}. */
+    public void addImage(float x, float y, float width, float height, String imagePath) {
+        commands.add(new Image(x, y, width, height, imagePath));
     }
 
     /** The commands in the order they were recorded (draw order). */

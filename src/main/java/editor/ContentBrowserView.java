@@ -28,9 +28,9 @@ import ui.minimal.UiRect;
  * generated on first sight and regenerated when the source
  * changes. The asset watcher ignores that directory, so writing
  * a thumbnail never triggers a re-import — the loop the plan
- * warns about cannot happen. ui-minimal cannot blit an image
- * yet, so a card shows the thumbnail's type colour as its tile;
- * the PNG itself is what the Chapter 08 UI will draw.
+ * warns about cannot happen. The card draws the real PNG
+ * (UiRenderer blits it); the type colour is only the fallback
+ * for an asset whose thumbnail could not be made.
  *
  * <p>Pick mode: when the details panel is waiting for an asset
  * (its Pick button was pressed), clicking a card applies that
@@ -42,8 +42,8 @@ public final class ContentBrowserView {
 
     /** The folder column's width. */
     static final float FOLDER_WIDTH = 120;
-    /** A card's size. */
-    static final float CARD_WIDTH = 150;
+    /** A card's size: 180 wide, so a name like "three-triangles.scene.json" fits. */
+    static final float CARD_WIDTH = 180;
     static final float CARD_HEIGHT = 56;
     /** The gap between cards. */
     static final float CARD_GAP = 8;
@@ -82,7 +82,7 @@ public final class ContentBrowserView {
             String crumb = crumbs.get(index);
             String label = crumb.isEmpty() ? "assets" : ContentBrowserModel.fileNameOf(crumb);
             String id = "browser-crumb:" + index;
-            float width = 24 + label.length() * 8;
+            float width = ui.textWidth(label, UiContext.TEXT_SIZE) + 2 * UiContext.PADDING;
             if (ui.button(id, label, new UiRect(x, y, width, UiContext.ROW_HEIGHT))) {
                 state.browserFolder = crumb;
                 state.browserSelected = null;
@@ -95,28 +95,32 @@ public final class ContentBrowserView {
         }
         // Reimport lives here, not under the folders: at the
         // default browser height the folder column has no room
-        // below its entries for it.
+        // below its entries for it. Disabled with nothing
+        // selected (2026-12-07 editor UI review, finding 13):
+        // it used to look enabled and do nothing.
+        float reimportWidth = ui.textWidth("Reimport", UiContext.TEXT_SIZE)
+                + 2 * UiContext.PADDING;
         if (ui.button("browser-reimport", "Reimport",
-                new UiRect(x, y, 82, UiContext.ROW_HEIGHT))) {
-            if (state.browserSelected == null) {
-                state.status = "Select an asset to reimport";
-            } else {
-                reimport(state);
-            }
+                new UiRect(x, y, reimportWidth, UiContext.ROW_HEIGHT),
+                state.browserSelected != null)) {
+            reimport(state);
         }
-        x += 82 + 8;
+        x += reimportWidth + 8;
         float searchWidth = 200;
         float searchX = content.x() + content.width() - searchWidth;
         if (searchX > x + 8) {
             state.browserQuery = ui.textField("browser-search", state.browserQuery,
+                    "Search assets...",
                     new UiRect(searchX, y, searchWidth, UiContext.ROW_HEIGHT));
         }
         return y + UiContext.ROW_HEIGHT;
     }
 
-    /** The folder column: ".." to go up, then the subfolders of the current folder. */
+    /** The folder column: a caption, ".." to go up, then the subfolders of the current folder. */
     private static void buildFolders(UiContext ui, EditorApp.EditorState state, UiRect rect) {
         float y = rect.y();
+        ui.label("Folders", rect.x(), y, UiContext.CAPTION_TEXT_SIZE, UiContext.TEXT_DIM);
+        y += UiContext.CAPTION_TEXT_SIZE + 6;
         AssetDatabase database = state.database;
         if (database == null) {
             ui.label("No asset database", rect.x(), y, UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
@@ -151,6 +155,16 @@ public final class ContentBrowserView {
         }
         List<AssetRecord> visible = ContentBrowserModel.visible(database,
                 state.browserFolder, state.browserQuery);
+        if (visible.isEmpty()) {
+            // An empty grid says why (2026-12-07 editor UI
+            // review, finding 9): an empty folder, or a search
+            // that matched nothing.
+            String hint = state.browserQuery == null || state.browserQuery.isEmpty()
+                    ? "No assets in this folder"
+                    : "No assets match '" + state.browserQuery + "'";
+            ui.label(hint, grid.x(), grid.y(), UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+            return;
+        }
         int columns = Math.max(1, (int) ((grid.width() + CARD_GAP) / (CARD_WIDTH + CARD_GAP)));
         int rows = Math.max(1, (int) ((grid.height() + CARD_GAP) / (CARD_HEIGHT + CARD_GAP)));
         int shown = Math.min(visible.size(), Math.min(columns * rows, MAX_CARDS));
@@ -163,9 +177,16 @@ public final class ContentBrowserView {
             drawCard(ui, input, state, record, card);
         }
         if (visible.size() > shown) {
-            ui.label("...and " + (visible.size() - shown) + " more", grid.x(),
-                    grid.y() + rows * (CARD_HEIGHT + CARD_GAP),
-                    UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+            // Only when the line fits entirely in the grid: at
+            // the default browser height the grid is one row tall
+            // and the line would be half-clipped by the panel
+            // (2026-12-07 editor UI review — the golden showed
+            // its top half only). A cut line is worse than none.
+            float moreY = grid.y() + rows * (CARD_HEIGHT + CARD_GAP);
+            if (moreY + UiContext.TEXT_SIZE <= grid.y() + grid.height()) {
+                ui.label("...and " + (visible.size() - shown) + " more", grid.x(), moreY,
+                        UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+            }
         }
     }
 
@@ -174,20 +195,44 @@ public final class ContentBrowserView {
         ensureThumbnail(state, record);
         boolean selected = record.id().equals(state.browserSelected);
         boolean dragging = record.id().equals(state.browserDragAsset);
-        int tileColour = ThumbnailCache.placeholderColour(record.assetType());
+        // The card itself: a background and a border, so it
+        // reads as a card instead of a flat coloured square
+        // (2026-12-07 editor UI review, finding 8). Selected
+        // and dragging states draw on top of it.
+        ui.fill(card, UiContext.PANEL_TITLE_BG);
+        ui.fill(new UiRect(card.x(), card.y(), card.width(), 1), UiContext.TEXT_FIELD_BORDER);
+        ui.fill(new UiRect(card.x(), card.y() + card.height() - 1, card.width(), 1),
+                UiContext.TEXT_FIELD_BORDER);
+        ui.fill(new UiRect(card.x(), card.y(), 1, card.height()), UiContext.TEXT_FIELD_BORDER);
+        ui.fill(new UiRect(card.x() + card.width() - 1, card.y(), 1, card.height()),
+                UiContext.TEXT_FIELD_BORDER);
         if (selected) {
             ui.fill(new UiRect(card.x() - 2, card.y() - 2, card.width() + 4, card.height() + 4),
                     UiContext.BUTTON_ACTIVE_BG);
+            ui.fill(card, UiContext.PANEL_TITLE_BG);
         } else if (dragging) {
             ui.fill(new UiRect(card.x() - 2, card.y() - 2, card.width() + 4, card.height() + 4),
                     UiContext.BUTTON_HOVER_BG);
+            ui.fill(card, UiContext.PANEL_TITLE_BG);
         }
-        ui.fill(new UiRect(card.x(), card.y(), 36, 36), tileColour);
-        String name = ContentBrowserModel.fileNameOf(record.id());
-        if (name.length() > 18) {
-            name = name.substring(0, 17) + "…";
+        // The real 128x128 thumbnail, blitted into the tile;
+        // the type colour is only the fallback for an asset
+        // whose thumbnail could not be made.
+        Path thumbnail = state.thumbnails == null
+                ? null : state.thumbnails.thumbnailPathFor(record.id());
+        if (thumbnail != null && java.nio.file.Files.isRegularFile(thumbnail)) {
+            ui.image(thumbnail.toString(), card.x() + 2, card.y() + 2, 36, 36);
+        } else {
+            ui.fill(new UiRect(card.x() + 2, card.y() + 2, 36, 36),
+                    ThumbnailCache.placeholderColour(record.assetType()));
         }
+        String fullName = ContentBrowserModel.fileNameOf(record.id());
+        // Ellipsized with the extension kept ("triangle.sc...
+        // .json"), never the old "triangle.scene.js…" with its
+        // missing-glyph ellipsis — and the full name on hover.
+        String name = ui.ellipsize(fullName, 12, card.width() - 42 - 4);
         ui.label(name, card.x() + 42, card.y() + 2, 12, UiContext.TEXT);
+        ui.tooltip(fullName, card);
         if (!record.valid()) {
             ui.label("Invalid", card.x() + 42, card.y() + 22, 11, 0xFFFF6B6B);
         } else {

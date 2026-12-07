@@ -40,7 +40,11 @@ public final class Config {
 
     public static final int DEFAULT_WINDOW_WIDTH = 1280;
     public static final int DEFAULT_WINDOW_HEIGHT = 720;
-    public static final String DEFAULT_WINDOW_TITLE = "Joy Application Tester";
+    // "Triangle Engine", not "Joy Application Tester": the
+    // test-harness name leaked into the shipped window title
+    // (2026-12-07 editor UI review, finding 12 — three
+    // competing titles). One product title, everywhere.
+    public static final String DEFAULT_WINDOW_TITLE = "Triangle Engine";
     public static final boolean DEFAULT_VSYNC = true;
     public static final String DEFAULT_LOG_LEVEL = "INFO";
     /** Chapter 13 §13.4: hot reload is on in development, off in a shipped build. */

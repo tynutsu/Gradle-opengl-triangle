@@ -131,6 +131,16 @@ public class GlesBackend implements RenderBackend {
     }
 
     @Override
+    public void setScissor(int x, int y, int width, int height) {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
+    public void clearScissor() {
+        throw new UnsupportedOperationException(NOT_IMPLEMENTED);
+    }
+
+    @Override
     public void setFramebufferSrgb(boolean enabled) {
         throw new UnsupportedOperationException(NOT_IMPLEMENTED);
     }

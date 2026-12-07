@@ -65,6 +65,17 @@ public final class Material {
     public static final Material MAGENTA = new Material("magenta",
             new float[]{1, 0, 1}, 0.0f, 1.0f, 1.0f, 0.0f, null, new float[]{0, 0, 0}, 0.0f);
 
+    /**
+     * The built-in orange material: a saturated orange, fully
+     * rough — the default scene's triangle, so it reads against
+     * the editor's dark sky (2026-12-07 editor UI review,
+     * finding 7: the white triangle was 9 RGB steps from its
+     * background). Orange against dark blue is the highest
+     * contrast the palette offers.
+     */
+    public static final Material ORANGE = new Material("orange",
+            new float[]{1, 0.45f, 0}, 0.0f, 1.0f, 1.0f, 0.0f, null, new float[]{0, 0, 0}, 0.0f);
+
     private final String name;
     /** Albedo in linear space (decoded from sRGB at parse time). */
     private final float[] albedoLinear;

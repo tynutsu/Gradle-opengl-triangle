@@ -16,9 +16,11 @@ import org.slf4j.LoggerFactory;
  * Two kinds of id exist:
  *
  * <ul>
- *   <li>Built-ins: {@code material:white} (the Phase 1 default)
+ *   <li>Built-ins: {@code material:white} (the Phase 1 default),
+ *       {@code material:orange} (the default scene's triangle —
+ *       saturated, so it reads against the editor's dark sky)
  *       and {@code material:magenta} (the missing-material
- *       fallback). Both are always available.</li>
+ *       fallback). All are always available.</li>
  *   <li>File materials: an asset id under {@code assets/}, e.g.
  *       {@code materials/steel.material.json}, loaded from the
  *       file on first use and cached.</li>
@@ -60,6 +62,9 @@ public final class MaterialLibrary {
         if ("material:white".equals(materialAssetId)) {
             return Material.WHITE;
         }
+        if ("material:orange".equals(materialAssetId)) {
+            return Material.ORANGE;
+        }
         if ("material:magenta".equals(materialAssetId)) {
             return Material.MAGENTA;
         }
@@ -97,7 +102,8 @@ public final class MaterialLibrary {
      * not turn the scene magenta.
      */
     public void reload(String materialAssetId) {
-        if ("material:white".equals(materialAssetId) || "material:magenta".equals(materialAssetId)) {
+        if ("material:white".equals(materialAssetId) || "material:orange".equals(materialAssetId)
+                || "material:magenta".equals(materialAssetId)) {
             return;
         }
         Path file = assetsRoot.resolve(materialAssetId);
