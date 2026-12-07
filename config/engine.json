@@ -23,5 +23,23 @@
     "responseCurve": "linear",
     "sprintToggle": false,
     "activeProfile": "Default"
+  },
+  "video": {
+    "width": 1280,
+    "height": 720,
+    "displayMode": "windowed",
+    "vsync": true,
+    "fpsCap": 60,
+    "msaaSamples": 0,
+    "fxaa": true,
+    "brightness": 1.0,
+    "fieldOfView": 60.0,
+    "renderScale": 1.0,
+    "bloom": true,
+    "shadows": true,
+    "shadowMapSize": 1024,
+    "textureQuality": "full",
+    "viewDistance": 120,
+    "fogDensity": 1.0
   }
 }

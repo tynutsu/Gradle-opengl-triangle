@@ -117,6 +117,21 @@ public interface RenderBackend {
         }
     }
 
+    /**
+     * A video mode the monitor supports (Chapter 07 §7.4):
+     * width, height and refresh rate, with the monitor's
+     * native mode marked recommended.
+     */
+    record VideoMode(int width, int height, int refreshRateHz, boolean recommended) {
+    }
+
+    /** Window modes for {@link Context#setWindowMode}: a normal resizable window. */
+    int WINDOW_MODE_WINDOWED = 0;
+    /** Window modes for {@link Context#setWindowMode}: exclusive fullscreen via the monitor. */
+    int WINDOW_MODE_FULLSCREEN = 1;
+    /** Window modes for {@link Context#setWindowMode}: borderless, at the monitor's full size. */
+    int WINDOW_MODE_BORDERLESS = 2;
+
     /** A window + GL context, owned by the backend that created it. */
     interface Context extends AutoCloseable {
         void makeCurrent();
@@ -148,6 +163,43 @@ public interface RenderBackend {
         }
         /** The driver version string, for the startup log. */
         String versionString();
+
+        /**
+         * Sets vertical sync live (Chapter 07 §7.5):
+         * {@code glfwSwapInterval(1)} on, {@code 0} off. A
+         * backend without a window leaves the default: a
+         * no-op. This is the live path for the video
+         * settings — the review finding was that VSync was
+         * hardcoded on and the config-honouring code lived
+         * on the dead {@code RenderManager} path.
+         */
+        default void setVsync(boolean vsync) {
+        }
+
+        /**
+         * Changes the window mode live (Chapter 07 §7.4):
+         * {@link #WINDOW_MODE_WINDOWED},
+         * {@link #WINDOW_MODE_FULLSCREEN} (exclusive, the
+         * mode switch that can black-screen — the caller
+         * wraps it in the 15-second revert session) or
+         * {@link #WINDOW_MODE_BORDERLESS}. A backend
+         * without a window leaves the default: a no-op.
+         * {@code width} and {@code height} are the wanted
+         * window size in windowed mode; fullscreen and
+         * borderless use the monitor's size.
+         */
+        default void setWindowMode(int mode, int width, int height) {
+        }
+
+        /**
+         * The video modes the monitor supports (Chapter 07
+         * §7.4), sorted by pixel count, with the native
+         * mode marked recommended. Backends without a
+         * monitor leave the default: an empty list.
+         */
+        default java.util.List<VideoMode> supportedVideoModes() {
+            return java.util.List.of();
+        }
         /**
          * The framebuffer size in pixels. On high-DPI displays this
          * differs from the window size — the camera aspect ratio
@@ -307,6 +359,26 @@ public interface RenderBackend {
      * wrong size for the spec.
      */
     int uploadTexture(TextureSpec spec, ByteBuffer pixels);
+
+    /**
+     * The mip LOD bias applied to textures uploaded after
+     * this call (Chapter 07 §7.3): +1.0 is one mip coarser,
+     * the LOW preset's "half res (mip bias)". Backends that
+     * cannot set a LOD bias leave the default: a no-op.
+     * Applies to new uploads only — already-uploaded
+     * textures keep the bias they were uploaded with.
+     */
+    default void setTextureLodBias(float bias) {
+    }
+
+    /**
+     * The anisotropy cap applied to textures uploaded after
+     * this call (Chapter 07 §7.3): the ULTRA preset's 8×.
+     * Backends that cannot set anisotropy leave the
+     * default: a no-op. Applies to new uploads only.
+     */
+    default void setMaxAnisotropy(float max) {
+    }
 
     void deleteTexture(int texture);
 

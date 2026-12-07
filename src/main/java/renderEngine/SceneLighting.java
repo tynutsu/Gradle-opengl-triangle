@@ -47,8 +47,29 @@ final class SceneLighting {
     private int skyMesh = -1;
     private int irradianceMapHandle = -1;
 
+    /** Video settings (Chapter 07 §7.3): false renders no shadow maps at all (LOW preset). */
+    private boolean shadowsEnabled = true;
+
+    /**
+     * Video settings (Chapter 07 §7.3): the shadow map size
+     * cap in pixels — a light's map is never larger than
+     * this. Zero means no cap. Lights that ask for less keep
+     * their own size; the cap only ever shrinks.
+     */
+    private int shadowMapSizeCap;
+
     SceneLighting(RenderBackend backend) {
         this.backend = backend;
+    }
+
+    /** Whether shadow maps render at all (Chapter 07 §7.3). */
+    public void setShadowsEnabled(boolean enabled) {
+        shadowsEnabled = enabled;
+    }
+
+    /** The shadow map size cap in pixels (0 = no cap; Chapter 07 §7.3). */
+    public void setShadowMapSizeCap(int cap) {
+        shadowMapSizeCap = Math.max(0, cap);
     }
 
     List<FrameLight> prepare(Scene scene, CameraSystem.ResolvedCamera camera,
@@ -78,12 +99,15 @@ final class SceneLighting {
             int shadowIndex = -1;
             ShadowMap shadowMap = null;
             Mat4 shadowMatrix = Mat4.IDENTITY;
-            if (light.castShadow()) {
+            if (light.castShadow() && shadowsEnabled) {
                 liveShadowIds.add(entity.id);
-                shadowMap = shadowMapFor(entity.id, light.shadowMapSize());
+                int effectiveSize = shadowMapSizeCap > 0
+                        ? Math.min(light.shadowMapSize(), shadowMapSizeCap)
+                        : light.shadowMapSize();
+                shadowMap = shadowMapFor(entity.id, effectiveSize);
                 shadowIndex = nextShadowMap++;
                 shadowMatrix = light.type() == Light.Type.DIRECTIONAL
-                        ? ShadowCamera.directional(camera, aspect, direction, light.shadowMapSize())
+                        ? ShadowCamera.directional(camera, aspect, direction, effectiveSize)
                         : ShadowCamera.spot(position, direction, light.outerConeDegrees(), light.range());
             }
             lights.add(new FrameLight(light, position, direction,

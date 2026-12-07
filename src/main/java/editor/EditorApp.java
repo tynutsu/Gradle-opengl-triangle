@@ -31,6 +31,8 @@ import core.render.RenderBackend;
 import input.InputAction;
 import renderEngine.PbrRenderer;
 import renderEngine.UiRenderer;
+import video.VideoSettings;
+import video.VideoSettingsStore;
 import scene.CameraSystem;
 import scene.Entity;
 import scene.Light;
@@ -114,8 +116,15 @@ public final class EditorApp {
 
     /** Runs the editor. {@code args} may contain {@code --editor} and an optional scene path. */
     public static void run(String[] args) {
+        // Phase 6 (Issue 16): the display-mode safety net
+        // (§7.4) runs before the settings load, as in Main.
+        // No first-run benchmark here — the editor is a tool,
+        // not the game; it applies the stored video settings
+        // and leaves detection to the game.
+        VideoSettingsStore.recoverUnconfirmedDisplayMode(Config.USER_PATH);
         Config config = Config.loadDefault();
         applyLogLevel(config.logLevel());
+        VideoSettings videoSettings = config.videoSettings();
         LOGGER.info("Starting editor");
         LOGGER.info("Java version: {}", System.getProperty("java.version"));
 
@@ -133,7 +142,8 @@ public final class EditorApp {
 
         DesktopGlBackend backend = new DesktopGlBackend();
         RenderBackend.Context currentContext = backend.createContext(
-                config.windowWidth(), config.windowHeight(), config.windowTitle() + " - Editor", true);
+                videoSettings.width(), videoSettings.height(),
+                config.windowTitle() + " - Editor", true, videoSettings.vsync());
         context = currentContext;
         displayCreated = true;
         LOGGER.info("OpenGL version: {}", currentContext.versionString());
@@ -196,6 +206,13 @@ public final class EditorApp {
         PbrRenderer renderer = new PbrRenderer(backend, ASSETS_ROOT);
         wireHotReload(hotReload, renderer);
         renderer.preload(scene);
+        // Phase 6 (Issue 16): the video settings apply to the
+        // editor's renderer too (§7.10) — the editor renders
+        // through the same PbrRenderer as the game. The
+        // field-of-view override does not apply here: the
+        // editor passes its own camera, and the setting must
+        // not move the editor's view.
+        videoSettings.apply(currentContext, renderer);
         UiRenderer uiRenderer = new UiRenderer(backend);
 
         SystemScheduler scheduler = new SystemScheduler();

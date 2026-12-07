@@ -1101,22 +1101,23 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement `VideoSettings` and persistence
-- [ ] Implement the 15-second revert dialog with backup file
-- [ ] Implement the first-run benchmark on the reference scene
-- [ ] Implement settings validation and migration
+- [x] Implement `VideoSettings` and persistence
+- [x] Implement the 15-second revert dialog with backup file
+- [x] Implement the first-run benchmark on the reference scene
+- [x] Implement settings validation and migration
 
 ### Acceptance Criteria
 
 - [ ] Weak-laptop story (Chapter 07 §7.8) works end to end on real hardware; settings persist across restarts; corrupt settings file starts with defaults + WARN
-- [ ] All previous tests still pass
+  - Settings persist across restarts and a corrupt settings file starts with defaults + WARN — verified 2026-12-07 (`VideoSettingsStoreTest`, `ConfigVideoTest`). The weak-laptop story itself is a manual test on real hardware (no such machine in the sandbox) and is still open — see `docs/video.md` "What is still manual".
+- [x] All previous tests still pass — verified 2026-12-07: 591 tests, 0 failures, 1 skipped (was 526 on main), plus 85 integration and 11 visual, all green; fresh-clone passed.
 
 ### Definition of Done
 
 - [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [x] Tests named in Test / Verification pass on a clean checkout — verified 2026-12-07: `./gradlew test --tests '*Video*'` passes (65 tests); display-mode revert and corrupt-file behaviour covered by `DisplayModeChangeSessionTest` and `VideoSettingsStoreTest`; the fullscreen switch itself is a manual checklist (§7.10).
+- [x] Docs updated (`docs/…` / ADR if a decision was taken); no changelog convention exists in this repository — `docs/video.md` and ADR 0013 added.
+- [x] No regression: all previously-green tests still pass — verified 2026-12-07 (591 tests, 0 failures, 1 skipped).
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies

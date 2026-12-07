@@ -31,7 +31,13 @@ final class PostProcessor {
         backend.bindRenderTarget(sceneTarget);
     }
 
-    void finishScene(PostProcessingSettings settings) {
+    /**
+     * Presents the scene target to the window. The target may
+     * be smaller than the window (Chapter 07 §7.2 render
+     * scale): the fullscreen quad upscales it to
+     * {@code windowWidth} × {@code windowHeight}.
+     */
+    void finishScene(PostProcessingSettings settings, int windowWidth, int windowHeight) {
         ensureProgram();
         RenderTarget source = sceneTarget;
         if (sceneTarget.multisampled()) {
@@ -39,7 +45,7 @@ final class PostProcessor {
             source = resolvedTarget;
         }
 
-        backend.bindDefaultFramebuffer(width, height);
+        backend.bindDefaultFramebuffer(windowWidth, windowHeight);
         backend.setFramebufferSrgb(true);
         backend.setDepthTest(false);
         backend.setDepthMask(false);

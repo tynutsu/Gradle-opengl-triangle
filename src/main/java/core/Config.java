@@ -3,6 +3,7 @@ package core;
 import audio.AudioSettings;
 import input.InputSettings;
 import input.ResponseCurve;
+import video.VideoSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -99,7 +100,21 @@ public final class Config {
         return stringValue("windowTitle", DEFAULT_WINDOW_TITLE);
     }
 
+    /**
+     * VSync (Chapter 07 §7.5): the video block is the single
+     * source of truth — {@code video.vsync} wins when present.
+     * The top-level {@code "vsync"} key is the legacy location
+     * (the shipped defaults still carry it) and is read only
+     * when the video block has no VSync value. This is the fix
+     * for the review finding that VSync was hardcoded on: the
+     * live window path and the legacy {@code RenderManager}
+     * path both read this method.
+     */
     public boolean vsync() {
+        Object video = values.get("video");
+        if (video instanceof Map<?, ?> block && block.get("vsync") instanceof Boolean flag) {
+            return flag;
+        }
         return booleanValue("vsync", DEFAULT_VSYNC);
     }
 
@@ -191,6 +206,96 @@ public final class Config {
         return settings;
     }
 
+    /**
+     * The video settings from the {@code "video"} block
+     * (Chapter 07 §7.2, §7.6), merged over the §7.2
+     * defaults. Out-of-range values are clamped with a WARN
+     * naming the key, the value and the clamp; a missing or
+     * malformed block means defaults — never a crash on
+     * first run. The strict whole-section fallback for
+     * wrong-typed values lives in
+     * {@link video.VideoSettingsStore#load}; this merged
+     * view falls back per key, the same convention as the
+     * audio and input blocks.
+     */
+    @SuppressWarnings("unchecked")
+    public VideoSettings videoSettings() {
+        VideoSettings settings = new VideoSettings();
+        Object video = values.get("video");
+        if (!(video instanceof Map<?, ?> block)) {
+            return settings;
+        }
+        if (block.get("width") instanceof Number number) {
+            int value = number.intValue();
+            settings.setWidth(value);
+            warnIfClamped("video.width", value, settings.width());
+        }
+        if (block.get("height") instanceof Number number) {
+            int value = number.intValue();
+            settings.setHeight(value);
+            warnIfClamped("video.height", value, settings.height());
+        }
+        if (block.get("displayMode") instanceof String name) {
+            settings.setDisplayMode(VideoSettings.DisplayMode.byJsonName(name));
+        }
+        if (block.get("vsync") instanceof Boolean flag) {
+            settings.setVsync(flag);
+        }
+        if (block.get("fpsCap") instanceof Number number) {
+            int value = number.intValue();
+            settings.setFpsCap(value);
+            warnIfClamped("video.fpsCap", value, settings.fpsCap());
+        }
+        if (block.get("msaaSamples") instanceof Number number) {
+            int value = number.intValue();
+            settings.setMsaaSamples(value);
+            warnIfClamped("video.msaaSamples", value, settings.msaaSamples());
+        }
+        if (block.get("fxaa") instanceof Boolean flag) {
+            settings.setFxaa(flag);
+        }
+        if (block.get("brightness") instanceof Number number) {
+            float value = number.floatValue();
+            settings.setBrightness(value);
+            warnIfClamped("video.brightness", value, settings.brightness());
+        }
+        if (block.get("fieldOfView") instanceof Number number) {
+            float value = number.floatValue();
+            settings.setFieldOfView(value);
+            warnIfClamped("video.fieldOfView", value, settings.fieldOfView());
+        }
+        if (block.get("renderScale") instanceof Number number) {
+            float value = number.floatValue();
+            settings.setRenderScale(value);
+            warnIfClamped("video.renderScale", value, settings.renderScale());
+        }
+        if (block.get("bloom") instanceof Boolean flag) {
+            settings.setBloom(flag);
+        }
+        if (block.get("shadows") instanceof Boolean flag) {
+            settings.setShadows(flag);
+        }
+        if (block.get("shadowMapSize") instanceof Number number) {
+            int value = number.intValue();
+            settings.setShadowMapSize(value);
+            warnIfClamped("video.shadowMapSize", value, settings.shadowMapSize());
+        }
+        if (block.get("textureQuality") instanceof String name) {
+            settings.setTextureQuality(VideoSettings.TextureQuality.byJsonName(name));
+        }
+        if (block.get("viewDistance") instanceof Number number) {
+            int value = number.intValue();
+            settings.setViewDistance(value);
+            warnIfClamped("video.viewDistance", value, settings.viewDistance());
+        }
+        if (block.get("fogDensity") instanceof Number number) {
+            float value = number.floatValue();
+            settings.setFogDensity(value);
+            warnIfClamped("video.fogDensity", value, settings.fogDensity());
+        }
+        return settings;
+    }
+
     private void warnIfClamped(String key, float value, float effective) {
         if (Float.compare(value, effective) != 0) {
             LOGGER.warn("Setting '{}' was {} (out of range); clamped to {}", key, value, effective);
@@ -241,8 +346,10 @@ public final class Config {
     private String toJson() {
         AudioSettings audio = audioSettings();
         InputSettings input = inputSettings();
+        VideoSettings video = videoSettings();
         return """
                 {
+                  "settingsVersion": 1,
                   "windowWidth": %d,
                   "windowHeight": %d,
                   "windowTitle": "%s",
@@ -266,12 +373,35 @@ public final class Config {
                     "responseCurve": "%s",
                     "sprintToggle": %b,
                     "activeProfile": "%s"
+                  },
+                  "video": {
+                    "width": %d,
+                    "height": %d,
+                    "displayMode": "%s",
+                    "vsync": %b,
+                    "fpsCap": %d,
+                    "msaaSamples": %d,
+                    "fxaa": %b,
+                    "brightness": %s,
+                    "fieldOfView": %s,
+                    "renderScale": %s,
+                    "bloom": %b,
+                    "shadows": %b,
+                    "shadowMapSize": %d,
+                    "textureQuality": "%s",
+                    "viewDistance": %d,
+                    "fogDensity": %s
                   }
                 }
                 """.formatted(windowWidth(), windowHeight(), windowTitle(), vsync(), logLevel(), hotReload(),
                 audio.master(), audio.music(), audio.sfx(), audio.ambient(), audio.voice(),
                 audio.muted(), audio.doppler(),
                 input.mouseSensitivity(), input.invertY(), input.deadZone(), input.triggerDeadZone(),
-                input.responseCurve().jsonName(), input.sprintToggle(), input.activeProfile());
+                input.responseCurve().jsonName(), input.sprintToggle(), input.activeProfile(),
+                video.width(), video.height(), video.displayMode().jsonName(), video.vsync(),
+                video.fpsCap(), video.msaaSamples(), video.fxaa(), video.brightness(),
+                video.fieldOfView(), video.renderScale(), video.bloom(), video.shadows(),
+                video.shadowMapSize(), video.textureQuality().jsonName(), video.viewDistance(),
+                video.fogDensity());
     }
 }
