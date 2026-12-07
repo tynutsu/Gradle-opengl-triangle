@@ -5,5 +5,14 @@
   "vsync": true,
   "logLevel": "INFO",
   "hotReload": true,
-  "editorAutosaveMinutes": 5
+  "editorAutosaveMinutes": 5,
+  "audio": {
+    "master": 0.8,
+    "music": 0.7,
+    "sfx": 0.9,
+    "ambient": 0.7,
+    "voice": 1.0,
+    "muted": false,
+    "doppler": true
+  }
 }

@@ -3,6 +3,7 @@ package applicationMain;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -57,7 +58,13 @@ public class SmokeTest {
         assertNull(failure.get(), "Main should not throw an uncaught exception");
 
         assertTrue(Files.exists(log), "A run should write logs/engine.log");
-        String newLog = Files.readString(log).substring((int) Math.min(logOffset, Files.size(log)));
+        // The offset is a byte offset (Files.size), so slice
+        // bytes, not chars: the log holds multi-byte characters
+        // (em dashes in WARN lines), and a char substring from
+        // a byte offset lands past the run's first lines.
+        byte[] bytes = Files.readAllBytes(log);
+        int offset = (int) Math.min(logOffset, bytes.length);
+        String newLog = new String(bytes, offset, bytes.length - offset, StandardCharsets.UTF_8);
         assertTrue(newLog.contains("0 leaked GPU resources"),
                 "A clean exit should log zero leaked GPU resources");
     }

@@ -37,6 +37,8 @@ public final class Scene {
     private final Map<Entity, Map<String, JsonNode>> unknownComponents = new HashMap<>();
     private JsonNode editorBlock;
     private Fog fog;
+    /** The scene's EFX reverb preset name (Chapter 05 §5.5); "none" when unset. */
+    private String audioReverbPreset = "none";
     private long nextId = 1;
 
     public Scene(String name) {
@@ -161,6 +163,7 @@ public final class Scene {
         byName.putAll(other.byName);
         editorBlock = other.editorBlock;
         fog = other.fog;
+        audioReverbPreset = other.audioReverbPreset;
         nextId = other.nextId;
     }
 
@@ -172,6 +175,7 @@ public final class Scene {
         byName.clear();
         editorBlock = null;
         fog = null;
+        audioReverbPreset = "none";
         nextId = 1;
     }
 
@@ -314,6 +318,21 @@ public final class Scene {
     /** Sets scene-level fog; null disables it. */
     public void setFog(Fog fog) {
         this.fog = fog;
+    }
+
+    /**
+     * The scene's EFX reverb preset name (Chapter 05 §5.5), from
+     * the top-level {@code "audio"} block — "none" when the scene
+     * names no preset. The name is stored, not the enum, so the
+     * scene package does not depend on the audio package.
+     */
+    public String audioReverbPreset() {
+        return audioReverbPreset;
+    }
+
+    /** Sets the scene's reverb preset name (blank or null means "none"). */
+    public void setAudioReverbPreset(String preset) {
+        this.audioReverbPreset = preset == null || preset.isBlank() ? "none" : preset;
     }
 
     private void requireKnown(Entity entity) {

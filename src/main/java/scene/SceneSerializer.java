@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import audio.AudioBus;
+import audio.AudioSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -154,13 +156,15 @@ public final class SceneSerializer {
         for (Iterator<String> it = rootObject.fieldNames(); it.hasNext(); ) {
             String field = it.next();
             if (!field.equals("format") && !field.equals("formatVersion") && !field.equals("name")
-                    && !field.equals("entities") && !field.equals("editor") && !field.equals("fog")) {
+                    && !field.equals("entities") && !field.equals("editor") && !field.equals("fog")
+                    && !field.equals("audio")) {
                 LOGGER.warn("Ignoring unknown top-level field '{}' in scene '{}'", field, sceneName);
             }
         }
 
         Fog fog = rootObject.has("fog") && !rootObject.get("fog").isNull()
                 ? parseFog(rootObject.get("fog"), sceneName) : null;
+        String reverbPreset = parseAudioBlock(rootObject, sceneName);
         JsonNode entitiesNode = rootObject.get("entities");
         if (entitiesNode != null && !entitiesNode.isArray()) {
             throw new SceneLoadException("Scene \"entities\" must be an array", null);
@@ -184,6 +188,7 @@ public final class SceneSerializer {
         Scene scene = new Scene(sceneName);
         scene.setEditorBlock(rootObject.get("editor"));
         scene.setFog(fog);
+        scene.setAudioReverbPreset(reverbPreset);
         buildEntities(scene, parsed);
         return scene;
     }
@@ -215,6 +220,9 @@ public final class SceneSerializer {
             }
             if (parsedEntity.textRenderer != null) {
                 scene.addComponent(entity, parsedEntity.textRenderer);
+            }
+            if (parsedEntity.audioSource != null) {
+                scene.addComponent(entity, parsedEntity.audioSource);
             }
             for (Map.Entry<String, JsonNode> unknown : parsedEntity.unknownComponents.entrySet()) {
                 scene.addUnknownComponent(entity, unknown.getKey(), unknown.getValue());
@@ -394,6 +402,10 @@ public final class SceneSerializer {
         if (textRenderer != null) {
             components.put("TextRenderer", textRendererNode(textRenderer));
         }
+        AudioSource audioSource = scene.getComponent(entity, AudioSource.class);
+        if (audioSource != null) {
+            components.put("AudioSource", audioSourceNode(audioSource));
+        }
         for (Map.Entry<String, JsonNode> unknown : scene.unknownComponents(entity).entrySet()) {
             components.put(unknown.getKey(), unknown.getValue());
         }
@@ -417,6 +429,11 @@ public final class SceneSerializer {
         root.put("name", scene.name());
         if (scene.fog() != null) {
             root.set("fog", fogNode(scene.fog()));
+        }
+        if (!"none".equalsIgnoreCase(scene.audioReverbPreset())) {
+            ObjectNode audio = MAPPER.createObjectNode();
+            audio.put("reverbPreset", scene.audioReverbPreset());
+            root.set("audio", audio);
         }
         ArrayNode entities = root.putArray("entities");
         for (Entity entity : scene.entities()) {
@@ -471,12 +488,13 @@ public final class SceneSerializer {
         private final IrradianceProbe irradianceProbe;
         private final SpriteRenderer spriteRenderer;
         private final TextRenderer textRenderer;
+        private final AudioSource audioSource;
         private final Map<String, JsonNode> unknownComponents;
 
         private ParsedEntity(long id, String name, Transform transform, MeshRenderer meshRenderer,
                              Camera camera, Light light, Parent parent, IrradianceProbe irradianceProbe,
                              SpriteRenderer spriteRenderer, TextRenderer textRenderer,
-                             Map<String, JsonNode> unknownComponents) {
+                             AudioSource audioSource, Map<String, JsonNode> unknownComponents) {
             this.id = id;
             this.name = name;
             this.transform = transform;
@@ -487,6 +505,7 @@ public final class SceneSerializer {
             this.irradianceProbe = irradianceProbe;
             this.spriteRenderer = spriteRenderer;
             this.textRenderer = textRenderer;
+            this.audioSource = audioSource;
             this.unknownComponents = unknownComponents;
         }
     }
@@ -527,6 +546,7 @@ public final class SceneSerializer {
         IrradianceProbe irradianceProbe = null;
         SpriteRenderer spriteRenderer = null;
         TextRenderer textRenderer = null;
+        AudioSource audioSource = null;
         Map<String, JsonNode> unknownComponents = new LinkedHashMap<>();
         JsonNode componentsNode = node.get("components");
         if (componentsNode != null && !componentsNode.isNull()) {
@@ -547,6 +567,7 @@ public final class SceneSerializer {
                     case "IrradianceProbe" -> irradianceProbe = parseIrradianceProbe(data, name, id);
                     case "SpriteRenderer" -> spriteRenderer = parseSpriteRenderer(data, name, id);
                     case "TextRenderer" -> textRenderer = parseTextRenderer(data, name, id);
+                    case "AudioSource" -> audioSource = parseAudioSource(data, name, id);
                     case "Name" -> {
                         // The name lives on the entity itself ("name"
                         // field), not in components; a Name entry in
@@ -563,7 +584,7 @@ public final class SceneSerializer {
             }
         }
         return new ParsedEntity(id, name, transform, meshRenderer, camera, light, parent,
-                irradianceProbe, spriteRenderer, textRenderer, unknownComponents);
+                irradianceProbe, spriteRenderer, textRenderer, audioSource, unknownComponents);
     }
 
     private SpriteRenderer parseSpriteRenderer(JsonNode data, String entityName, long entityId)
@@ -609,6 +630,75 @@ public final class SceneSerializer {
             throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
                     + "): invalid TextRenderer: " + e.getMessage(), null);
         }
+    }
+
+    private AudioSource parseAudioSource(JsonNode data, String entityName, long entityId)
+            throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"AudioSource\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "AudioSource",
+                Set.of("clip", "volume", "pitch", "loop", "spatial", "playOnAwake",
+                        "minDistance", "maxDistance", "rolloff", "bus", "occlusion"));
+        String clip = stringField(data, "clip", "", entityName, entityId, "AudioSource");
+        float volume = floatField(data, "volume", 1.0f, entityName, entityId, "AudioSource");
+        float pitch = floatField(data, "pitch", 1.0f, entityName, entityId, "AudioSource");
+        boolean loop = booleanField(data, "loop", false, entityName, entityId, "AudioSource");
+        boolean spatial = booleanField(data, "spatial", true, entityName, entityId, "AudioSource");
+        boolean playOnAwake = booleanField(data, "playOnAwake", false,
+                entityName, entityId, "AudioSource");
+        float minDistance = floatField(data, "minDistance", 1.0f, entityName, entityId, "AudioSource");
+        float maxDistance = floatField(data, "maxDistance", 30.0f, entityName, entityId, "AudioSource");
+        float rolloff = floatField(data, "rolloff", 1.0f, entityName, entityId, "AudioSource");
+        String busName = stringField(data, "bus", "SFX", entityName, entityId, "AudioSource");
+        float occlusion = floatField(data, "occlusion", 0.0f, entityName, entityId, "AudioSource");
+        AudioBus bus;
+        try {
+            bus = AudioBus.valueOf(busName.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): unknown audio bus '" + busName + "'", null);
+        }
+        try {
+            return new AudioSource(clip, volume, pitch, loop, spatial, playOnAwake,
+                    minDistance, maxDistance, rolloff, bus, occlusion);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): invalid AudioSource: " + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * The top-level {@code "audio"} block: only the reverb
+     * preset lives there (Chapter 05 §5.5). An unknown preset
+     * is a WARN with a fall back to "none" (see
+     * {@link audio.ReverbPreset#fromName}).
+     */
+    private String parseAudioBlock(ObjectNode rootObject, String sceneName) throws SceneLoadException {
+        JsonNode audio = rootObject.get("audio");
+        if (audio == null || audio.isNull()) {
+            return "none";
+        }
+        if (!audio.isObject()) {
+            throw new SceneLoadException("Scene '" + sceneName + "': \"audio\" must be an object", null);
+        }
+        for (Iterator<String> it = audio.fieldNames(); it.hasNext(); ) {
+            String field = it.next();
+            if (!field.equals("reverbPreset")) {
+                LOGGER.warn("Ignoring unknown field '{}' in the scene audio block for '{}'",
+                        field, sceneName);
+            }
+        }
+        JsonNode preset = audio.get("reverbPreset");
+        if (preset == null || preset.isNull()) {
+            return "none";
+        }
+        if (!preset.isTextual()) {
+            throw new SceneLoadException(
+                    "Scene '" + sceneName + "': \"reverbPreset\" must be a string", null);
+        }
+        return preset.asText();
     }
 
     private Fog parseFog(JsonNode data, String sceneName) throws SceneLoadException {
@@ -1043,6 +1133,22 @@ public final class SceneSerializer {
         node.put("billboard", textRenderer.billboard());
         node.put("visible", textRenderer.visible());
         node.put("layer", textRenderer.layer());
+        return node;
+    }
+
+    private ObjectNode audioSourceNode(AudioSource source) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("clip", source.clipAssetId());
+        node.put("volume", source.volume());
+        node.put("pitch", source.pitch());
+        node.put("loop", source.loop());
+        node.put("spatial", source.spatial());
+        node.put("playOnAwake", source.playOnAwake());
+        node.put("minDistance", source.minDistance());
+        node.put("maxDistance", source.maxDistance());
+        node.put("rolloff", source.rolloff());
+        node.put("bus", source.bus().name());
+        node.put("occlusion", source.occlusion());
         return node;
     }
 
