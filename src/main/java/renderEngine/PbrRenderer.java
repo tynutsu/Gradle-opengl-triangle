@@ -14,8 +14,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import core.render.RenderBackend;
+import scene.Camera;
 import scene.CameraSystem;
 import scene.Entity;
+import scene.Fog;
 import scene.Mat4;
 import scene.MeshRenderer;
 import scene.Scene;
@@ -86,6 +88,19 @@ public final class PbrRenderer {
     /** The weather wetness, 0 (dry) to 1 (soaked): raises every material's wetness (Chapter 21). */
     private float weatherWetness;
 
+    /** Video settings (Chapter 07 §7.3): false renders no shadow maps at all (LOW preset). */
+    private boolean shadowsEnabled = true;
+    /** Video settings (Chapter 07 §7.3): the shadow map size cap in pixels (0 = no cap). */
+    private int shadowMapSizeCap;
+    /** Video settings (Chapter 07 §7.2): the scene renders at this fraction, then upscales. */
+    private float renderScale = 1.0f;
+    /** Video settings (Chapter 07 §7.3): the culling distance in metres (<= 0 = unlimited). */
+    private float viewDistanceMetres;
+    /** Video settings (Chapter 07 §7.3): the scene fog density is scaled by this (1.0 = as authored). */
+    private float fogDensityScale = 1.0f;
+    /** Video settings (Chapter 07 §7.5): null means the scene camera's own field of view. */
+    private Float fieldOfViewOverride;
+
     /**
      * Creates a renderer for the given backend. The mesh cache
      * and material library are created here, sharing the backend
@@ -143,6 +158,90 @@ public final class PbrRenderer {
         return postProcessingSettings;
     }
 
+    /** Video settings (Chapter 07 §7.3): whether shadow maps render at all. */
+    public void setShadowsEnabled(boolean enabled) {
+        shadowsEnabled = enabled;
+        lighting.setShadowsEnabled(enabled);
+    }
+
+    public boolean shadowsEnabled() {
+        return shadowsEnabled;
+    }
+
+    /** Video settings (Chapter 07 §7.3): the shadow map size cap in pixels (0 = no cap). */
+    public void setShadowMapSizeCap(int cap) {
+        shadowMapSizeCap = Math.max(0, cap);
+        lighting.setShadowMapSizeCap(shadowMapSizeCap);
+    }
+
+    public int shadowMapSizeCap() {
+        return shadowMapSizeCap;
+    }
+
+    /** Video settings (Chapter 07 §7.2): the render scale (0.5–1.0); the scene renders at a fraction, then upscales. */
+    public void setRenderScale(float renderScale) {
+        this.renderScale = Math.min(1.0f, Math.max(0.5f, renderScale));
+    }
+
+    public float renderScale() {
+        return renderScale;
+    }
+
+    /** Video settings (Chapter 07 §7.3): the culling distance in metres (<= 0 = unlimited). */
+    public void setViewDistanceMetres(float viewDistanceMetres) {
+        this.viewDistanceMetres = viewDistanceMetres;
+    }
+
+    public float viewDistanceMetres() {
+        return viewDistanceMetres;
+    }
+
+    /** Video settings (Chapter 07 §7.3): the factor the scene fog density is scaled by (1.0 = as authored). */
+    public void setFogDensityScale(float fogDensityScale) {
+        this.fogDensityScale = Math.max(0.0f, fogDensityScale);
+    }
+
+    public float fogDensityScale() {
+        return fogDensityScale;
+    }
+
+    /**
+     * Video settings (Chapter 07 §7.5): the field of view in
+     * degrees that overrides the scene camera's own FOV. Null
+     * means no override — the camera renders as authored.
+     */
+    public void setFieldOfViewOverride(Float fieldOfViewDegrees) {
+        fieldOfViewOverride = fieldOfViewDegrees;
+    }
+
+    public Float fieldOfViewOverride() {
+        return fieldOfViewOverride;
+    }
+
+    /**
+     * Video settings (Chapter 07 §7.3): the texture quality
+     * for textures uploaded after this call — the LOD bias
+     * (LOW: +1.0, half res) and the anisotropy cap (ULTRA:
+     * 8×). Already-uploaded textures keep the quality they
+     * were uploaded with.
+     */
+    public void setTextureQuality(video.VideoSettings.TextureQuality quality) {
+        switch (quality) {
+            case HALF -> {
+                backend.setTextureLodBias(1.0f);
+                backend.setMaxAnisotropy(1.0f);
+            }
+            case FULL -> {
+                backend.setTextureLodBias(0.0f);
+                backend.setMaxAnisotropy(8.0f);
+            }
+            case ANISOTROPY_8X -> {
+                backend.setTextureLodBias(0.0f);
+                backend.setMaxAnisotropy(8.0f);
+            }
+        }
+    }
+
     /**
      * Resolves every mesh, material, texture and text glyph mesh the scene uses,
      * before the first frame. Each unknown id logs its WARN
@@ -183,7 +282,20 @@ public final class PbrRenderer {
         int framebufferHeight = Math.max(1, context.framebufferHeight());
         int framebufferWidth = Math.max(1, context.framebufferWidth());
         float aspect = (float) framebufferWidth / framebufferHeight;
-        render(scene, context, CameraSystem.resolve(scene, aspect), aspect);
+        CameraSystem.ResolvedCamera camera = CameraSystem.resolve(scene, aspect);
+        // Video settings (Chapter 07 §7.5): the field-of-view
+        // override applies to the game camera only — the editor
+        // passes its own camera to the overload below, and the
+        // setting must not move the editor's view.
+        if (fieldOfViewOverride != null
+                && camera.camera().projection() == Camera.Projection.PERSPECTIVE) {
+            Camera overridden = new Camera(camera.camera().projection(), fieldOfViewOverride,
+                    camera.camera().orthoHalfHeight(), camera.camera().near(),
+                    camera.camera().far(), camera.camera().isMain());
+            camera = new CameraSystem.ResolvedCamera(overridden, camera.view(),
+                    overridden.projectionMatrix(aspect));
+        }
+        render(scene, context, camera, aspect);
     }
 
     /**
@@ -214,7 +326,13 @@ public final class PbrRenderer {
         List<SceneLighting.FrameLight> lights = lighting.prepare(scene, camera, aspect, shadowCasters);
         profiler.end("shadows");
 
-        postProcessor.beginScene(framebufferWidth, framebufferHeight, postProcessingSettings.msaaSamples());
+        // Video settings (Chapter 07 §7.2): the scene renders
+        // at the render scale, then the post pass upscales it
+        // to the window — the finish call takes the window
+        // size, not the scene size.
+        int sceneWidth = Math.max(1, Math.round(framebufferWidth * renderScale));
+        int sceneHeight = Math.max(1, Math.round(framebufferHeight * renderScale));
+        postProcessor.beginScene(sceneWidth, sceneHeight, postProcessingSettings.msaaSamples());
         backend.setFramebufferSrgb(false);
         backend.clear(CLEAR_COLOUR[0], CLEAR_COLOUR[1], CLEAR_COLOUR[2], 1.0f);
         backend.setDepthTest(false);
@@ -231,7 +349,7 @@ public final class PbrRenderer {
 
         Vec3 cameraPosition = positionFromViewMatrix(camera.view());
         backend.setVec3(program, "uCameraPosition", cameraPosition.x(), cameraPosition.y(), cameraPosition.z());
-        lighting.uploadUniforms(program, scene.fog(), lights, scene);
+        lighting.uploadUniforms(program, effectiveFog(scene.fog()), lights, scene);
 
         profiler.begin("opaque");
         backend.setBlending(false);
@@ -257,9 +375,23 @@ public final class PbrRenderer {
         textRenderer.render(scene, camera);
         profiler.end("text");
         profiler.begin("post");
-        postProcessor.finishScene(postProcessingSettings);
+        postProcessor.finishScene(postProcessingSettings, framebufferWidth, framebufferHeight);
         profiler.end("post");
         profiler.endFrame();
+    }
+
+    /**
+     * The scene fog with the video fog-density scale applied
+     * (Chapter 07 §7.3): the scene itself is never mutated —
+     * the scaled copy is what the shaders see. A scale of 1.0
+     * returns the scene fog untouched.
+     */
+    private Fog effectiveFog(Fog fog) {
+        if (fog == null || Float.compare(fogDensityScale, 1.0f) == 0) {
+            return fog;
+        }
+        return new Fog(fog.density() * fogDensityScale, fog.heightFalloff(),
+                fog.baseHeight(), fog.colour());
     }
 
     /**
@@ -302,6 +434,13 @@ public final class PbrRenderer {
             Vec3 worldPosition = model.transformPoint(Vec3.ZERO);
             Vec3 cameraDelta = worldPosition.subtract(cameraPosition);
             float distanceSquared = cameraDelta.dot(cameraDelta);
+            // Video settings (Chapter 07 §7.3): beyond the view
+            // distance an entity is culled entirely — it neither
+            // draws nor casts a shadow. A non-positive distance
+            // means unlimited (the pre-Phase-6 behaviour).
+            if (viewDistanceMetres > 0 && distanceSquared > viewDistanceMetres * viewDistanceMetres) {
+                continue;
+            }
             DrawItem item = new DrawItem(meshHandle, material, model, distanceSquared);
             if (material.isTransparent()) {
                 if (frustum.intersects(meshCache.resolveMesh(renderer.meshAssetId(), scene.nameOf(entity)).bounds(),

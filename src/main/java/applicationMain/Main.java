@@ -29,7 +29,13 @@ import scene.SceneLoadException;
 import scene.SceneSerializer;
 import scene.SystemScheduler;
 import scene.TransformSystem;
+import video.FramePacer;
+import video.VideoBenchmark;
+import video.VideoSettings;
+import video.VideoSettingsStore;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -91,6 +97,9 @@ public class Main {
     /** The scene loaded when no path is given on the command line. */
     static final Path DEFAULT_SCENE = Paths.get("assets", "scenes", "triangle.scene.json");
 
+    /** The reference scene the first-run benchmark renders (Chapter 07 §7.9). */
+    static final Path REFERENCE_SCENE = Paths.get("assets", "scenes", "reference-pbr.scene.json");
+
     /** The assets root: the directory that holds {@code materials/} and {@code textures/}. */
     static final Path ASSETS_ROOT = Paths.get("assets");
 
@@ -122,14 +131,25 @@ public class Main {
                 return;
             }
         }
+        // Phase 6 (Issue 16): the display-mode safety net
+        // (§7.4) runs before the settings load — a mode that
+        // was never confirmed (the user did nothing, or the
+        // game crashed) restores the previous settings from
+        // the backup. A first run is a run with no user file
+        // yet: the benchmark (§7.9) runs after the window
+        // opens.
+        boolean firstRun = !Files.exists(Config.USER_PATH);
+        VideoSettingsStore.recoverUnconfirmedDisplayMode(Config.USER_PATH);
         Config config = Config.loadDefault();
         applyLogLevel(config.logLevel());
+        VideoSettings videoSettings = config.videoSettings();
 
         LOGGER.info("Starting Gradle OpenGL Triangle");
         LOGGER.info("Java version: {}", System.getProperty("java.version"));
         LOGGER.info("LWJGL version: {}", Version.getVersion());
-        LOGGER.info("Window: {}x{}, vsync {}", config.windowWidth(),
-                config.windowHeight(), config.vsync());
+        LOGGER.info("Window: {}x{} {}, vsync {}, fps cap {}, preset {}",
+                videoSettings.width(), videoSettings.height(), videoSettings.displayMode(),
+                videoSettings.vsync(), videoSettings.fpsCap(), videoSettings.computedPreset());
 
         HotReloadService hotReload = startHotReload(config);
 
@@ -142,7 +162,8 @@ public class Main {
 
         DesktopGlBackend backend = new DesktopGlBackend();
         RenderBackend.Context currentContext = backend.createContext(
-                config.windowWidth(), config.windowHeight(), config.windowTitle(), true);
+                videoSettings.width(), videoSettings.height(), config.windowTitle(), true,
+                videoSettings.vsync());
         context = currentContext;
         displayCreated = true;
         LOGGER.info("OpenGL version: {}", currentContext.versionString());
@@ -182,6 +203,18 @@ public class Main {
         wireHotReload(hotReload, renderer);
         renderer.preload(scene);
 
+        // Phase 6 (Issue 16): the video settings apply here —
+        // VSync and the display mode to the window, the rest to
+        // the renderer (§7.10: every value exists in JSON and
+        // applies). On a first run the benchmark (§7.9) picks
+        // the preset first, and the choice is persisted; the
+        // first-run dialog itself is Phase 7 UI.
+        if (firstRun) {
+            videoSettings = runFirstRunBenchmark(backend, currentContext, renderer, videoSettings);
+        }
+        videoSettings.apply(currentContext, renderer);
+        FramePacer framePacer = new FramePacer(videoSettings.fpsCap());
+
         SystemScheduler scheduler = new SystemScheduler();
         scheduler.add(new TransformSystem(), 0);
         AudioSystem audioSystem = new AudioSystem(audioManager);
@@ -215,7 +248,8 @@ public class Main {
             }
         });
         while (!currentContext.shouldClose()) {
-            long nowNanos = System.nanoTime();
+            long frameStartNanos = System.nanoTime();
+            long nowNanos = frameStartNanos;
             float deltaTimeSeconds = (nowNanos - lastFrameNanos) / 1_000_000_000.0f;
             lastFrameNanos = nowNanos;
             inputManager.update(deltaTimeSeconds);
@@ -244,6 +278,16 @@ public class Main {
             renderer.render(scene, currentContext);
             currentContext.swapBuffers();
             frames++;
+            // Phase 6 (Issue 16): the FPS cap (§7.5) paces the
+            // frame, and the one-time preset suggestion fires
+            // after 30 consecutive over-target frames — the
+            // toast itself is Phase 7 UI, so the suggestion is
+            // a WARN in the log until then.
+            framePacer.recordFrameTimeNanos(System.nanoTime() - frameStartNanos);
+            if (framePacer.pollPresetSuggestion()) {
+                LOGGER.warn("Performance is below target for 30 frames — try a lower preset (MEDIUM?)");
+            }
+            framePacer.pace(frameStartNanos);
         }
 
         inputManager.setCursorCaptured(false);
@@ -263,6 +307,51 @@ public class Main {
                 averages.systemsMs().getOrDefault("opaque", 0.0),
                 averages.systemsMs().getOrDefault("transparent", 0.0));
         GpuResourceTracker.reportLeaks();
+    }
+
+    /**
+     * The first-run benchmark (Chapter 07 §7.9): renders the
+     * reference scene at each preset for a share of the
+     * 3-second budget and picks the highest preset under
+     * 16.6 ms, stepped down one preset as the safety margin.
+     * Returns the settings with the chosen preset applied —
+     * persisted here, so the next start keeps them — or the
+     * input settings unchanged when the benchmark cannot run
+     * (a missing reference scene is a WARN, never a failed
+     * start; the benchmark's own failure path falls back to
+     * LOW + windowed 1280×720).
+     */
+    private static VideoSettings runFirstRunBenchmark(DesktopGlBackend backend,
+                                                      RenderBackend.Context context,
+                                                      PbrRenderer renderer,
+                                                      VideoSettings settings) {
+        final Scene reference;
+        try {
+            reference = new SceneSerializer().load(REFERENCE_SCENE);
+        } catch (SceneLoadException e) {
+            LOGGER.warn("First-run benchmark skipped: cannot load the reference scene {} ({})",
+                    REFERENCE_SCENE, e.getMessage());
+            return settings;
+        }
+        renderer.preload(reference);
+        VideoBenchmark.BenchmarkResult result = VideoBenchmark.run(
+                renderer, reference, context, settings);
+        VideoSettings chosen = new VideoSettings(settings);
+        chosen.applyPreset(result.preset());
+        if (result.failed()) {
+            chosen.setWidth(1280);
+            chosen.setHeight(720);
+            chosen.setDisplayMode(VideoSettings.DisplayMode.WINDOWED);
+        }
+        try {
+            VideoSettingsStore.save(Config.USER_PATH, chosen);
+        } catch (IOException e) {
+            LOGGER.warn("First-run benchmark chose {} but the settings could not be saved ({}); "
+                    + "the choice applies for this run only", result.preset(), e.getMessage());
+        }
+        LOGGER.info("First-run video benchmark chose preset {} (GPU '{}', failed={})",
+                result.preset(), result.gpuName(), result.failed());
+        return chosen;
     }
 
     /**

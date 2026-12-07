@@ -3,7 +3,10 @@ package core.render;
 import loader.GpuResourceTracker;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.lwjgl.opengl.GL;
@@ -12,6 +15,8 @@ import org.slf4j.LoggerFactory;
 
 import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MAJOR;
 import static org.lwjgl.glfw.GLFW.GLFW_CONTEXT_VERSION_MINOR;
+import static org.lwjgl.glfw.GLFW.GLFW_DECORATED;
+import static org.lwjgl.glfw.GLFW.GLFW_DONT_CARE;
 import static org.lwjgl.glfw.GLFW.GLFW_FALSE;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_CORE_PROFILE;
 import static org.lwjgl.glfw.GLFW.GLFW_OPENGL_FORWARD_COMPAT;
@@ -24,9 +29,17 @@ import static org.lwjgl.glfw.GLFW.glfwCreateWindow;
 import static org.lwjgl.glfw.GLFW.glfwGetFramebufferSize;
 import static org.lwjgl.glfw.GLFW.glfwDefaultWindowHints;
 import static org.lwjgl.glfw.GLFW.glfwDestroyWindow;
+import static org.lwjgl.glfw.GLFW.glfwGetPrimaryMonitor;
+import static org.lwjgl.glfw.GLFW.glfwGetVideoMode;
+import static org.lwjgl.glfw.GLFW.glfwGetVideoModes;
+import static org.lwjgl.glfw.GLFW.glfwGetWindowPos;
+import static org.lwjgl.glfw.GLFW.glfwGetWindowSize;
 import static org.lwjgl.glfw.GLFW.glfwInit;
 import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
 import static org.lwjgl.glfw.GLFW.glfwPollEvents;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowAttrib;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowMonitor;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowSize;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowShouldClose;
 import static org.lwjgl.glfw.GLFW.glfwShowWindow;
 import static org.lwjgl.glfw.GLFW.glfwSwapBuffers;
@@ -93,6 +106,7 @@ import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T;
 import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
 import static org.lwjgl.opengl.GL13.glActiveTexture;
+import static org.lwjgl.opengl.GL14.GL_TEXTURE_LOD_BIAS;
 import static org.lwjgl.opengl.GL11.glBlendFunc;
 import static org.lwjgl.opengl.GL11.glDepthMask;
 import static org.lwjgl.opengl.GL11.glDisable;
@@ -199,6 +213,9 @@ public class DesktopGlBackend implements RenderBackend {
 
     private final Map<Integer, MeshInfo> meshes = new HashMap<>();
 
+    /** MSAA requests already warned about when clamped to the device limit (§7.3). */
+    private final java.util.Set<Integer> warnedMsaaClamp = new java.util.HashSet<>();
+
     @Override
     public BackendKind kind() {
         return BackendKind.DESKTOP_GL;
@@ -209,8 +226,38 @@ public class DesktopGlBackend implements RenderBackend {
         return GlslDialect.DESKTOP_330_CORE;
     }
 
+    /** Texture quality (Chapter 07 §7.3): the LOD bias new uploads get (LOW: +1.0, half res). */
+    private float textureLodBias;
+
+    /** Texture quality (Chapter 07 §7.3): the anisotropy cap new uploads get (ULTRA: 8×). */
+    private float maxAnisotropy = 8.0f;
+
+    @Override
+    public void setTextureLodBias(float bias) {
+        textureLodBias = bias;
+    }
+
+    @Override
+    public void setMaxAnisotropy(float max) {
+        maxAnisotropy = Math.max(1.0f, max);
+    }
+
     @Override
     public Context createContext(int width, int height, String title, boolean visible) {
+        // The 4-argument form keeps the old behaviour (VSync
+        // on); callers with video settings use the overload
+        // below so the setting is honoured from the first
+        // frame (Chapter 07 §7.5).
+        return createContext(width, height, title, visible, true);
+    }
+
+    /**
+     * Creates a window and makes its GL context current on
+     * this thread, with VSync from the video settings
+     * (Chapter 07 §7.5) instead of the old hardcoded
+     * {@code glfwSwapInterval(1)}.
+     */
+    public Context createContext(int width, int height, String title, boolean visible, boolean vsync) {
         if (!glfwInit()) {
             throw new IllegalStateException("Unable to initialize GLFW");
         }
@@ -235,7 +282,7 @@ public class DesktopGlBackend implements RenderBackend {
             throw new IllegalStateException("Failed to create the GLFW window");
         }
         glfwMakeContextCurrent(window);
-        glfwSwapInterval(1);
+        glfwSwapInterval(vsync ? 1 : 0);
         if (visible) {
             glfwShowWindow(window);
         }
@@ -478,8 +525,18 @@ public class DesktopGlBackend implements RenderBackend {
         }
         int maxSamples = glGetInteger(GL_MAX_SAMPLES);
         if (samples > maxSamples) {
-            throw new IllegalArgumentException(
-                    "Render target samples exceed the device limit " + maxSamples + ": " + samples);
+            // Chapter 07 §7.3: ULTRA asks for 8× MSAA, but a
+            // device may only support 4× (llvmpipe) — clamping
+            // here, with a WARN, beats crashing the game the
+            // moment a player picks ULTRA on such hardware.
+            // The effective sample count is what the settings
+            // report; the requested one is what the player
+            // asked for.
+            if (warnedMsaaClamp.add(samples)) {
+                LOGGER.warn("MSAA {}x exceeds the device limit {}x; clamping to {}x",
+                        samples, maxSamples, Math.max(0, maxSamples < 2 ? 0 : maxSamples));
+            }
+            samples = maxSamples < 2 ? 0 : maxSamples;
         }
 
         int previousDrawFramebuffer = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
@@ -638,12 +695,17 @@ public class DesktopGlBackend implements RenderBackend {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             // Mipmaps so a texture viewed at an angle or from far away
             // does not shimmer (Chapter 03 §3.7). The anisotropy is
-            // capped at 8x — a higher value costs fill rate for a gain
-            // the reference scenes do not need.
+            // capped at the video setting (ULTRA: 8x — a higher value
+            // costs fill rate for a gain the reference scenes do not
+            // need), and the LOD bias is the LOW preset's half-res
+            // mip bias (Chapter 07 §7.3).
             glGenerateMipmap(GL_TEXTURE_2D);
+            if (textureLodBias != 0.0f) {
+                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, textureLodBias);
+            }
             if (GL.getCapabilities().GL_EXT_texture_filter_anisotropic) {
                 float max = glGetFloat(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
-                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8.0f, max));
+                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, Math.min(maxAnisotropy, max));
             }
         } finally {
             glBindTexture(GL_TEXTURE_2D, previousBinding);
@@ -743,8 +805,114 @@ public class DesktopGlBackend implements RenderBackend {
     private static final class GlContext implements Context {
         private final long window;
 
+        /** The windowed geometry, remembered across fullscreen/borderless so WINDOWED restores it (§7.4). */
+        private int windowedX = 100;
+        private int windowedY = 100;
+        private int windowedWidth;
+        private int windowedHeight;
+        private boolean windowedGeometryKnown;
+
+        /** The mode the window is in now; creation always makes a windowed window. */
+        private int currentMode = WINDOW_MODE_WINDOWED;
+
         GlContext(long window) {
             this.window = window;
+        }
+
+        @Override
+        public void setVsync(boolean vsync) {
+            glfwSwapInterval(vsync ? 1 : 0);
+        }
+
+        @Override
+        public void setWindowMode(int mode, int width, int height) {
+            // Already in this mode: only resize a windowed
+            // window, in place — a startup apply must not
+            // move the window to a remembered position it
+            // never had.
+            if (mode == currentMode) {
+                if (mode == WINDOW_MODE_WINDOWED) {
+                    glfwSetWindowSize(window, width, height);
+                }
+                return;
+            }
+            long monitor = glfwGetPrimaryMonitor();
+            if (mode == WINDOW_MODE_FULLSCREEN && monitor != 0) {
+                rememberWindowedGeometry();
+                org.lwjgl.glfw.GLFWVidMode videoMode = bestVideoMode(monitor, width, height);
+                glfwSetWindowMonitor(window, monitor, 0, 0,
+                        videoMode.width(), videoMode.height(), videoMode.refreshRate());
+                currentMode = WINDOW_MODE_FULLSCREEN;
+            } else if (mode == WINDOW_MODE_BORDERLESS && monitor != 0) {
+                rememberWindowedGeometry();
+                org.lwjgl.glfw.GLFWVidMode videoMode = glfwGetVideoMode(monitor);
+                glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE);
+                glfwSetWindowMonitor(window, 0, 0, 0,
+                        videoMode.width(), videoMode.height(), GLFW_DONT_CARE);
+                currentMode = WINDOW_MODE_BORDERLESS;
+            } else {
+                glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE);
+                if (windowedGeometryKnown) {
+                    glfwSetWindowMonitor(window, 0, windowedX, windowedY,
+                            windowedWidth, windowedHeight, GLFW_DONT_CARE);
+                } else {
+                    glfwSetWindowMonitor(window, 0, windowedX, windowedY, width, height, GLFW_DONT_CARE);
+                }
+                currentMode = WINDOW_MODE_WINDOWED;
+            }
+        }
+
+        @Override
+        public List<VideoMode> supportedVideoModes() {
+            long monitor = glfwGetPrimaryMonitor();
+            if (monitor == 0) {
+                return List.of();
+            }
+            org.lwjgl.glfw.GLFWVidMode.Buffer modes = glfwGetVideoModes(monitor);
+            org.lwjgl.glfw.GLFWVidMode nativeMode = glfwGetVideoMode(monitor);
+            List<VideoMode> result = new ArrayList<>();
+            for (int i = 0; i < modes.capacity(); i++) {
+                org.lwjgl.glfw.GLFWVidMode mode = modes.get(i);
+                boolean recommended = nativeMode != null
+                        && mode.width() == nativeMode.width()
+                        && mode.height() == nativeMode.height()
+                        && mode.refreshRate() == nativeMode.refreshRate();
+                result.add(new VideoMode(mode.width(), mode.height(), mode.refreshRate(), recommended));
+            }
+            result.sort(Comparator.comparingInt((VideoMode mode) -> mode.width() * mode.height())
+                    .thenComparingInt(VideoMode::refreshRateHz));
+            return List.copyOf(result);
+        }
+
+        private void rememberWindowedGeometry() {
+            if (windowedGeometryKnown) {
+                return;
+            }
+            int[] x = new int[1];
+            int[] y = new int[1];
+            int[] w = new int[1];
+            int[] h = new int[1];
+            glfwGetWindowPos(window, x, y);
+            glfwGetWindowSize(window, w, h);
+            windowedX = x[0];
+            windowedY = y[0];
+            windowedWidth = w[0];
+            windowedHeight = h[0];
+            windowedGeometryKnown = true;
+        }
+
+        private static org.lwjgl.glfw.GLFWVidMode bestVideoMode(long monitor, int width, int height) {
+            org.lwjgl.glfw.GLFWVidMode.Buffer modes = glfwGetVideoModes(monitor);
+            org.lwjgl.glfw.GLFWVidMode best = null;
+            for (int i = 0; i < modes.capacity(); i++) {
+                org.lwjgl.glfw.GLFWVidMode mode = modes.get(i);
+                if (best == null
+                        || Math.abs(mode.width() * mode.height() - width * height)
+                        < Math.abs(best.width() * best.height() - width * height)) {
+                    best = mode;
+                }
+            }
+            return best != null ? best : glfwGetVideoMode(monitor);
         }
 
         @Override
