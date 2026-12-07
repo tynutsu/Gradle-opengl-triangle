@@ -28,6 +28,7 @@ import ch.qos.logback.classic.LoggerContext;
 import core.Config;
 import core.render.DesktopGlBackend;
 import core.render.RenderBackend;
+import input.InputAction;
 import renderEngine.PbrRenderer;
 import renderEngine.UiRenderer;
 import scene.CameraSystem;
@@ -141,6 +142,41 @@ public final class EditorApp {
         if (windowHandle < 0) {
             throw new IllegalStateException("The editor needs a desktop window handle for input");
         }
+        // Phase 5 (Issue 15): the input manager reads the same
+        // window through GLFW callbacks. It is created BEFORE
+        // the UI poller because both set a scroll callback and
+        // the poller's must win — the editor's panels scroll,
+        // and no gameplay action uses the wheel. The poller
+        // reads keys and buttons with glfwGetKey /
+        // glfwGetMouseButton, so the source's key and mouse
+        // callbacks do not clash with it.
+        EditorState state = new EditorState(null, scenePath);
+        state.inputManager = input.InputSetup.create(
+                new input.GlfwInputSource(windowHandle), Paths.get("config"),
+                input.InputSettingsStore.load(Config.USER_PATH));
+        state.playerController = new input.PlayerController();
+        state.footstepPlayer = new audio.FootstepPlayer(audioManager);
+        state.playerController.setStepListener(
+                position -> state.footstepPlayer.playStep(position));
+        state.hudPrompt = new input.HudPrompt(
+                state.inputManager.actionMap(), input.KeyNameProviders.glfw());
+        state.remappingSession = new input.RemappingSession(state.inputManager.actionMap());
+        state.inputManager.addFocusLostListener(() -> {
+            // §6.7: losing focus mid-play auto-pauses (and
+            // releases the captured cursor); gaining focus
+            // resumes only a focus-loss pause, never a
+            // deliberate one.
+            if (!state.playMode.isEditing() && state.playMode.isPlaying()) {
+                pausePlay(state);
+                state.pausedByFocusLoss = true;
+            }
+        });
+        state.inputManager.addFocusGainedListener(() -> {
+            if (state.pausedByFocusLoss && state.playMode.isPaused()) {
+                state.pausedByFocusLoss = false;
+                resumePlay(state);
+            }
+        });
         GlfwInputPoller inputPoller = new GlfwInputPoller(windowHandle);
 
         final Scene scene;
@@ -165,7 +201,7 @@ public final class EditorApp {
         SystemScheduler scheduler = new SystemScheduler();
         scheduler.add(new TransformSystem(), 0);
 
-        EditorState state = new EditorState(scene, scenePath);
+        state.scene = scene;
         state.database = database;
         state.audioManager = audioManager;
         state.audioSystem = new AudioSystem(audioManager);
@@ -191,6 +227,16 @@ public final class EditorApp {
             float dtSeconds = Math.min(0.1f, (nowNanos - lastFrameNanos) / 1_000_000_000.0f);
             lastFrameNanos = nowNanos;
             InputSnapshot input = inputPoller.poll();
+            // Phase 5 (Issue 15): the game input drains once
+            // per frame, before anything reads it — the same
+            // order Main uses. Hot-plug toasts land on the
+            // status bar (unplug mid-game falls back to the
+            // keyboard, never a crash).
+            state.inputManager.update(dtSeconds);
+            for (String toast : state.inputManager.drainToasts()) {
+                state.status = toast;
+                LOGGER.info("Input: {}", toast);
+            }
             int framebufferWidth = Math.max(1, currentContext.framebufferWidth());
             int framebufferHeight = Math.max(1, currentContext.framebufferHeight());
             EditorLayout.Regions regions = layout.regions(framebufferWidth, framebufferHeight);
@@ -216,13 +262,22 @@ public final class EditorApp {
             // identity) matrices. Paused play freezes dt at zero:
             // the frame still renders, so a frozen frame can be
             // inspected, but nothing in the scene advances.
+            // Phase 5 (Issue 15): while playing, the player
+            // controller drives the game camera from input —
+            // Play is no longer a fixed-camera preview. It
+            // writes the drive entity's local transform, and
+            // the transform system below recomputes the world
+            // matrices before the render.
+            if (state.playMode.isPlaying()) {
+                state.playerController.update(state.inputManager, dtSeconds, state.scene);
+            }
             scheduler.update(state.scene, state.playMode.effectiveDt(dtSeconds));
             audioManager.update(state.playMode.effectiveDt(dtSeconds));
             handleInput(input, dtSeconds, state, camera, layout, selection, regions,
                     framebufferWidth, framebufferHeight, ui.focusedTextField());
             tickAutosave(state);
 
-            UiDrawList drawList = buildUi(ui, input, state, selection, camera, regions);
+            UiDrawList drawList = buildUi(ui, input, state, selection, camera, regions, dtSeconds);
             if (state.pendingRecovery) {
                 state.pendingRecovery = false;
                 restoreAutosave(state, selection, camera, renderer);
@@ -239,9 +294,15 @@ public final class EditorApp {
             // Editing renders through the editor camera; playing
             // renders through the game camera (Chapter 04 §4.7) —
             // the same scene, the same renderer, the other camera.
+            // Phase 5 (Issue 15): the controller's pose is the
+            // game camera while playing; a scene the controller
+            // could not attach to (no camera, no PlayerStart)
+            // falls back to PlayMode's fixed game camera.
             CameraSystem.ResolvedCamera frameCamera = state.playMode.isEditing()
                     ? camera.resolvedCamera(aspect)
-                    : PlayMode.gameCamera(state.scene, aspect);
+                    : state.playerController.driveEntity() != null
+                            ? state.playerController.camera(aspect)
+                            : PlayMode.gameCamera(state.scene, aspect);
             renderer.render(state.scene, currentContext, frameCamera, aspect);
             uiRenderer.render(drawList, framebufferWidth, framebufferHeight);
             currentContext.swapBuffers();
@@ -409,6 +470,19 @@ public final class EditorApp {
         Scene scene = state.scene;
         boolean typing = focusedTextField != null;
 
+        // Phase 5 (Issue 15): a click inside the Controls
+        // panel belongs to the panel, not to the viewport
+        // behind it — no picking, gizmo, outliner or camera
+        // move from it. (The panel's own buttons read the
+        // same snapshot in buildUi.)
+        if (state.showControls && state.controlsRect != null
+                && state.controlsRect.contains(input.mouseX(), input.mouseY())) {
+            if (input.keysPressed().contains("S") && input.ctrlDown()) {
+                save(state, camera);
+            }
+            return;
+        }
+
         if (input.keysPressed().contains("ESCAPE")) {
             if (state.pickField != null) {
                 state.pickField = null;
@@ -450,6 +524,17 @@ public final class EditorApp {
 
     /** Play/Pause/Stop while playing or paused: the only keys that act. */
     private static void handlePlayInput(InputSnapshot input, EditorState state, EditorCamera camera) {
+        // Phase 5 (Issue 15): the Pause action (Esc, or the
+        // gamepad Start button) pauses and resumes, alongside
+        // F5 / Shift-F5. The gamepad has no F5.
+        if (state.inputManager != null && state.inputManager.wasPressed(InputAction.PAUSE)) {
+            if (state.playMode.isPaused()) {
+                resumePlay(state);
+            } else {
+                pausePlay(state);
+            }
+            return;
+        }
         if (!input.keysPressed().contains("F5")) {
             return;
         }
@@ -465,6 +550,19 @@ public final class EditorApp {
     /** Starts Play: snapshots the scene in memory and switches the viewport to the game camera. */
     static void startPlay(EditorState state) {
         if (state.playMode.start(state.scene)) {
+            // Phase 5 (Issue 15): Play now walks. The
+            // controller attaches to the scene's main camera
+            // (or first camera, or PlayerStart) and spawns
+            // there; a scene it cannot attach to keeps the
+            // fixed game camera. The cursor is captured for
+            // mouse look and released again on Stop / Pause.
+            if (state.playerController != null) {
+                state.playerController.attach(state.scene);
+                state.playerController.spawnFromScene(state.scene);
+            }
+            if (state.inputManager != null) {
+                state.inputManager.setCursorCaptured(true);
+            }
             // Phase 4 (Issue 14): Play starts the scene's
             // playOnAwake audio sources, and the scene's reverb
             // preset applies — the editor is silent while
@@ -509,6 +607,9 @@ public final class EditorApp {
         if (state.audioSystem != null) {
             state.audioSystem.stopPlay();
         }
+        if (state.inputManager != null) {
+            state.inputManager.setCursorCaptured(false);
+        }
         state.scene.copyFrom(restored);
         clearTransientEditState(state);
         camera.reset();
@@ -520,6 +621,12 @@ public final class EditorApp {
     /** Pauses Play: the frame keeps rendering, the scene stops advancing. */
     static void pausePlay(EditorState state) {
         if (state.playMode.pause()) {
+            // Phase 5 (Issue 15): pausing releases the
+            // captured cursor, so the Pause button and the
+            // toolbar are clickable again.
+            if (state.inputManager != null) {
+                state.inputManager.setCursorCaptured(false);
+            }
             // Phase 4 (Issue 14): pausing freezes the audio
             // too — music and sources hold, they do not keep
             // playing over a frozen frame. (Null when the state
@@ -534,6 +641,11 @@ public final class EditorApp {
     /** Resumes a paused Play. */
     static void resumePlay(EditorState state) {
         if (state.playMode.resume()) {
+            // Phase 5 (Issue 15): resuming re-captures the
+            // cursor for mouse look.
+            if (state.inputManager != null) {
+                state.inputManager.setCursorCaptured(true);
+            }
             if (state.audioManager != null) {
                 state.audioManager.resumeAll();
             }
@@ -952,6 +1064,18 @@ public final class EditorApp {
     static UiDrawList buildUi(UiContext ui, InputSnapshot input, EditorState state,
                                       EditorSelection selection, EditorCamera camera,
                                       EditorLayout.Regions regions) {
+        return buildUi(ui, input, state, selection, camera, regions, 1 / 60f);
+    }
+
+    /**
+     * Builds one frame of the editor UI. {@code dtSeconds} feeds
+     * the Controls panel's calibration run (the 6-argument
+     * overload uses 1/60 s, for the editor tests that drive the
+     * UI without a frame clock).
+     */
+    static UiDrawList buildUi(UiContext ui, InputSnapshot input, EditorState state,
+                                      EditorSelection selection, EditorCamera camera,
+                                      EditorLayout.Regions regions, float dtSeconds) {
         ui.beginFrame(new UiInput(input.mouseX(), input.mouseY(), input.leftDown(),
                 input.leftClicked(), input.leftReleased(), input.middleDown(), input.rightDown(),
                 input.scrollY(), input.keysDown(), input.keysPressed(), input.typedText(),
@@ -972,6 +1096,12 @@ public final class EditorApp {
         }
         ContentBrowserView.build(ui, input, state, regions.browser());
         buildViewportOverlay(ui, state, camera, regions.viewport());
+        // Phase 5 (Issue 15): the Controls panel — remapping,
+        // profiles, sensitivity, dead zones, calibration —
+        // over the viewport, when the toolbar toggles it on.
+        if (state.showControls && state.playMode.isEditing()) {
+            ControlsPanel.build(ui, state, regions.viewport(), dtSeconds);
+        }
         // The gizmo is an editing tool: it is not drawn while
         // playing, or it would float over the game view (the
         // first play golden caught it spanning the viewport).
@@ -1116,9 +1246,16 @@ public final class EditorApp {
         }
         // Play (Issue 13): the preview, not the disabled label
         // Issue 11 left here. F5 does the same from the keyboard.
+        // Phase 5 (Issue 15): Play walks from the player start
+        // (WASD + mouse, or the left stick); Esc pauses.
         x = toolbarButton(ui, "play", "Play",
-                "Play (F5) - preview the game from the player start. Fixed camera, no walking yet.",
+                "Play (F5) - play the game from the player start. WASD to walk, mouse to look, Esc pauses.",
                 x, content.y(), 52, () -> startPlay(state));
+        // Phase 5 (Issue 15): the Controls panel — remapping,
+        // profiles, sensitivity, dead zones, calibration.
+        x = toolbarButton(ui, "controls", state.showControls ? "[Controls]" : "Controls",
+                "Controls - rebind actions, switch profiles, calibrate the controller",
+                x, content.y(), 76, () -> state.showControls = !state.showControls);
         // Right-aligned status; long messages run off the right
         // edge rather than over the buttons.
         float statusX = toolbar.right() - 8 - state.status.length() * 8;
@@ -1197,9 +1334,11 @@ public final class EditorApp {
                                              EditorCamera camera, UiRect viewport) {
         // A dark chip behind the lines: grey text on the
         // light sky was barely readable in the first golden.
-        // Playing adds a third line, so the chip grows.
+        // Playing adds a third line, and the interact prompt
+        // a fourth, so the chip grows.
         ui.fill(new UiRect(viewport.x() + 4, viewport.y() + 4, 430,
-                        state.playMode.isEditing() ? 46 : 66),
+                        state.playMode.isEditing() ? 46
+                                : state.playMode.isPlaying() && state.hudPrompt != null ? 86 : 66),
                 UiContext.PANEL_TITLE_BG);
         ui.label(state.scene.name() + " - " + state.scene.entityCount() + " entities",
                 viewport.x() + 8, viewport.y() + 6, UiContext.TEXT_SIZE, UiContext.TEXT);
@@ -1218,14 +1357,21 @@ public final class EditorApp {
                 + "  Redo: " + (redoLabel.isEmpty() ? "-" : truncate(redoLabel, 16));
         ui.label(line, viewport.x() + 8, viewport.y() + 26, UiContext.TEXT_SIZE, UiContext.TEXT);
         if (!state.playMode.isEditing()) {
-            // The Play scope, where the player can see it: a
-            // preview, not a playable game — the camera is fixed
-            // and there is no walking yet (Issue 15).
+            // The Play scope, where the player can see it.
+            // Phase 5 (Issue 15): Play walks now — the camera
+            // follows the player controller — and the interact
+            // prompt follows the current binding, so a remap
+            // shows up here immediately.
             String playLine = state.playMode.isPaused()
                     ? "Paused - F5 resumes, Shift-F5 stops"
-                    : "Playing - preview, fixed camera - Shift-F5 stops";
+                    : "Playing - WASD walks, mouse looks, Esc pauses - Shift-F5 stops";
             ui.label(playLine, viewport.x() + 8, viewport.y() + 46,
                     UiContext.TEXT_SIZE, UiContext.TEXT);
+            if (state.hudPrompt != null && state.playMode.isPlaying()) {
+                ui.label(state.hudPrompt.promptFor(InputAction.INTERACT),
+                        viewport.x() + 8, viewport.y() + 66,
+                        UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+            }
         }
     }
 
@@ -1611,6 +1757,30 @@ public final class EditorApp {
         AudioManager audioManager;
         /** The audio system: drives AudioSource components and the listener during Play. */
         AudioSystem audioSystem;
+        /** The input manager (Chapter 06): one per window, shared by the game and the editor. */
+        input.InputManager inputManager;
+        /** The player controller (Chapter 06): drives the game camera while playing. */
+        input.PlayerController playerController;
+        /** Footsteps (Chapter 05/06): the controller's step events play a footstep clip. */
+        audio.FootstepPlayer footstepPlayer;
+        /** The HUD prompt (Chapter 06): "Press E — Interact", remap-aware. */
+        input.HudPrompt hudPrompt;
+        /** True while the Controls panel is open over the viewport. */
+        boolean showControls;
+        /** The remapping session (Chapter 06 §6.6): the action being rebound, or null. */
+        input.RemappingSession remappingSession;
+        /** The calibration run in progress (Chapter 06 §6.5), or null. */
+        input.CalibrationSession calibrationSession;
+        /** The Controls panel's rect, so clicks inside it do not pick entities behind it. */
+        UiRect controlsRect;
+        /** True when an input setting changed and the user file still needs writing. */
+        boolean inputSettingsDirty;
+        /** When the input settings were last written (debounced, so a slider drag saves once). */
+        long lastInputSettingsSaveMillis;
+        /** True when Play was auto-paused by a focus loss (focus gain resumes it). */
+        boolean pausedByFocusLoss;
+        /** The config directory (config/default-bindings.json, input-profiles/, input-calibration.json). */
+        Path configDir = Paths.get("config");
         /** The autosave manager (5 minutes by default, from the config). */
         AutosaveManager autosave = new AutosaveManager(new SceneSerializer(),
                 Clock.systemDefaultZone(), AutosaveManager.DEFAULT_INTERVAL_MINUTES);

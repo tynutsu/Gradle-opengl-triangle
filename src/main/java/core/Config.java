@@ -1,6 +1,8 @@
 package core;
 
 import audio.AudioSettings;
+import input.InputSettings;
+import input.ResponseCurve;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -144,6 +146,57 @@ public final class Config {
         return settings;
     }
 
+    /**
+     * The input settings from the {@code "input"} block
+     * (Chapter 06 §6.5, Chapter 07 §7.6), merged over the
+     * §6.5 defaults. Out-of-range values are clamped with a
+     * WARN naming the key, the value and the clamp; a
+     * missing or malformed block means defaults — never a
+     * crash on first run.
+     */
+    @SuppressWarnings("unchecked")
+    public InputSettings inputSettings() {
+        InputSettings settings = new InputSettings();
+        Object input = values.get("input");
+        if (!(input instanceof Map<?, ?> block)) {
+            return settings;
+        }
+        if (block.get("mouseSensitivity") instanceof Number number) {
+            float value = number.floatValue();
+            settings.setMouseSensitivity(value);
+            warnIfClamped("input.mouseSensitivity", value, settings.mouseSensitivity());
+        }
+        if (block.get("invertY") instanceof Boolean flag) {
+            settings.setInvertY(flag);
+        }
+        if (block.get("deadZone") instanceof Number number) {
+            float value = number.floatValue();
+            settings.setDeadZone(value);
+            warnIfClamped("input.deadZone", value, settings.deadZone());
+        }
+        if (block.get("triggerDeadZone") instanceof Number number) {
+            float value = number.floatValue();
+            settings.setTriggerDeadZone(value);
+            warnIfClamped("input.triggerDeadZone", value, settings.triggerDeadZone());
+        }
+        if (block.get("responseCurve") instanceof String name) {
+            settings.setResponseCurve(ResponseCurve.byJsonName(name));
+        }
+        if (block.get("sprintToggle") instanceof Boolean flag) {
+            settings.setSprintToggle(flag);
+        }
+        if (block.get("activeProfile") instanceof String name) {
+            settings.setActiveProfile(name);
+        }
+        return settings;
+    }
+
+    private void warnIfClamped(String key, float value, float effective) {
+        if (Float.compare(value, effective) != 0) {
+            LOGGER.warn("Setting '{}' was {} (out of range); clamped to {}", key, value, effective);
+        }
+    }
+
     private static float floatValue(Map<?, ?> block, String key, float fallback) {
         Object value = block.get(key);
         return value instanceof Number number ? number.floatValue() : fallback;
@@ -187,6 +240,7 @@ public final class Config {
     /** The effective settings as JSON, for generating the user file on first run. */
     private String toJson() {
         AudioSettings audio = audioSettings();
+        InputSettings input = inputSettings();
         return """
                 {
                   "windowWidth": %d,
@@ -203,10 +257,21 @@ public final class Config {
                     "voice": %s,
                     "muted": %b,
                     "doppler": %b
+                  },
+                  "input": {
+                    "mouseSensitivity": %s,
+                    "invertY": %b,
+                    "deadZone": %s,
+                    "triggerDeadZone": %s,
+                    "responseCurve": "%s",
+                    "sprintToggle": %b,
+                    "activeProfile": "%s"
                   }
                 }
                 """.formatted(windowWidth(), windowHeight(), windowTitle(), vsync(), logLevel(), hotReload(),
                 audio.master(), audio.music(), audio.sfx(), audio.ambient(), audio.voice(),
-                audio.muted(), audio.doppler());
+                audio.muted(), audio.doppler(),
+                input.mouseSensitivity(), input.invertY(), input.deadZone(), input.triggerDeadZone(),
+                input.responseCurve().jsonName(), input.sprintToggle(), input.activeProfile());
     }
 }

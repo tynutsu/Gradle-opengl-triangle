@@ -1033,17 +1033,17 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement `InputManager`, `ActionMap`, `InputBinding` and the default map
-- [ ] Implement dead zones, response curves and per-device calibration
-- [ ] Implement remapping UI with conflict dialog and profiles
-- [ ] Implement focus/capture rules, hot-plug handling and rumble
+- [x] Implement `InputManager`, `ActionMap`, `InputBinding` and the default map
+- [x] Implement dead zones, response curves and per-device calibration
+- [x] Implement remapping UI with conflict dialog and profiles
+- [x] Implement focus/capture rules, hot-plug handling and rumble
 
 ### Acceptance Criteria
 
-- [ ] Full *Lantern Hall* action set playable on keyboard/mouse and standard gamepad; remap changes the HUD prompt
-- [ ] Injected stick offset 0.12 is cancelled by calibration; unplug mid-game falls back to keyboard without a crash
-- [ ] Press+release in one frame is not lost (test covers it)
-- [ ] All previous tests still pass
+- [x] Full *Lantern Hall* action set playable on keyboard/mouse and standard gamepad; remap changes the HUD prompt
+- [x] Injected stick offset 0.12 is cancelled by calibration; unplug mid-game falls back to keyboard without a crash
+- [x] Press+release in one frame is not lost (test covers it)
+- [x] All previous tests still pass
 
 ### Definition of Done
 

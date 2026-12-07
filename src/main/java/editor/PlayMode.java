@@ -32,6 +32,16 @@ import scene.Vec3;
  * 'byte-identical' claim is scoped to the scene file, exactly as
  * the plan scopes it.</p>
  *
+ * <p>Phase 5 (Issue 15, ADR 0012): walking has arrived — the
+ * editor drives the game camera from the player controller
+ * (see {@link #gameCamera(Scene, float, input.PlayerController)}),
+ * and the shipped game does the same in {@code Main}. The
+ * fixed-camera fallback above still applies to a scene the
+ * controller cannot attach to (no camera, no PlayerStart).
+ * There is still no physics, scripting or gameplay system on
+ * main, so Play walks on a flat floor at eye height and
+ * nothing moves, sounds or runs beyond that.</p>
+ *
  * <p>The snapshot is plain text and the restore parses it back
  * through {@link SceneSerializer#fromJson}, so a restore can only
  * produce a scene the loader accepts — a corrupt snapshot is a
@@ -145,6 +155,22 @@ public final class PlayMode {
      */
     public float effectiveDt(float dtSeconds) {
         return state == State.PAUSED ? 0f : dtSeconds;
+    }
+
+    /**
+     * The game camera for one frame, driven by the player
+     * controller (Chapter 06, Issue 15): the controller's
+     * pose is the camera. A controller that never attached
+     * (no camera entity, no PlayerStart marker in the
+     * scene) has no drive entity, and the fixed game camera
+     * below is used instead.
+     */
+    public static CameraSystem.ResolvedCamera gameCamera(Scene scene, float aspect,
+                                                         input.PlayerController controller) {
+        if (controller != null && controller.driveEntity() != null) {
+            return controller.camera(aspect);
+        }
+        return gameCamera(scene, aspect);
     }
 
     /**

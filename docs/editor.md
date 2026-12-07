@@ -102,15 +102,18 @@ is zero, rendering continues); Stop (Shift-F5 or the toolbar
 Stop button) restores the scene exactly as before Play — the
 scene file is byte-identical, and the undo history survives.
 
-**Play is a preview, not a playable game.** The game camera is
-fixed: it is the scene's main camera, or the documented
-default when the scene has none — except that a scene with no
-camera renders from its `PlayerStart` marker (an Empty named
-`PlayerStart`, position `(0, 0, 4)` in the worked example), so
-the preview starts at the spawn point. Walking arrives with
-input in Chapter 06 (Issue 15). There is no physics, audio or
-scripting system yet, so nothing in the scene moves, sounds or
-runs during Play; the overlay says so while playing.
+**Play walks now (Issue 15).** The game camera is driven by
+the player controller: WASD (or the left stick) walks at
+4 m/s, Shift sprints at 7 m/s, Space jumps, the mouse (or
+right stick) looks, Esc pauses. The controller attaches to
+the scene's main camera (or first camera, or the
+`PlayerStart` marker); a scene it cannot attach to falls
+back to the fixed game camera above. There is still no
+physics or scripting system, so Play walks on a flat floor
+at eye height and nothing in the scene moves or runs; the
+overlay says so while playing. The interact prompt under
+the overlay follows the current binding — remap Interact
+and the prompt changes with it.
 
 While playing, the Outliner and Details show a "Playing -
 Stop to edit" banner, the toolbar shows only Play/Pause/Stop,
@@ -121,8 +124,8 @@ crashes.
 
 **Tooltips.** Every toolbar button has a tooltip: hover it and
 the text appears in a chip at the bottom of the viewport. The
-Play tooltip states the scope ("preview the game from the
-player start. Fixed camera, no walking yet."). The worked
+Play tooltip states the scope ("play the game from the player
+start. WASD to walk, mouse to look, Esc pauses."). The worked
 example in Chapter 04 §4.8 — build a lit room (floor, walls,
 light, PlayerStart) and save it in under 10 minutes using only
 tooltips — is a manual test; the tooltips it needs are here,
@@ -130,7 +133,7 @@ the timed run is still to be done (ADR 0010).
 
 ## What deliberately does not work yet
 
-- Walking in Play (Issue 15), physics, audio, scripting.
+- Physics, audio triggers beyond footsteps, scripting.
 - Full Chapter 08 screens/HUD (Issue 17).
 - Orthographic zoom: the wheel is a no-op in the orthographic
   view (ADR 0008).
