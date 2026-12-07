@@ -1,0 +1,129 @@
+{
+  "actions": {
+    "interact": {
+      "primary": {
+        "code": "E",
+        "type": "key"
+      },
+      "secondary": {
+        "button": "X",
+        "type": "gamepad_button"
+      }
+    },
+    "jump": {
+      "primary": {
+        "code": "RIGHT_CONTROL",
+        "type": "key"
+      },
+      "secondary": {
+        "button": "A",
+        "type": "gamepad_button"
+      }
+    },
+    "look": {
+      "extra": [
+        {
+          "axis": "RIGHT_X",
+          "direction": "FULL",
+          "type": "gamepad_axis"
+        },
+        {
+          "axis": "RIGHT_Y",
+          "direction": "FULL",
+          "type": "gamepad_axis"
+        }
+      ],
+      "primary": {
+        "axis": "X",
+        "type": "mouse_axis"
+      },
+      "secondary": {
+        "axis": "Y",
+        "type": "mouse_axis"
+      }
+    },
+    "move_back": {
+      "primary": {
+        "code": "DOWN",
+        "type": "key"
+      },
+      "secondary": {
+        "axis": "LEFT_Y",
+        "direction": "POSITIVE",
+        "type": "gamepad_axis"
+      }
+    },
+    "move_forward": {
+      "primary": {
+        "code": "UP",
+        "type": "key"
+      },
+      "secondary": {
+        "axis": "LEFT_Y",
+        "direction": "NEGATIVE",
+        "type": "gamepad_axis"
+      }
+    },
+    "move_left": {
+      "primary": {
+        "code": "LEFT",
+        "type": "key"
+      },
+      "secondary": {
+        "axis": "LEFT_X",
+        "direction": "NEGATIVE",
+        "type": "gamepad_axis"
+      }
+    },
+    "move_right": {
+      "primary": {
+        "code": "RIGHT",
+        "type": "key"
+      },
+      "secondary": {
+        "axis": "LEFT_X",
+        "direction": "POSITIVE",
+        "type": "gamepad_axis"
+      }
+    },
+    "pause": {
+      "extra": [
+        {
+          "button": "START",
+          "type": "gamepad_button"
+        }
+      ],
+      "primary": {
+        "code": "ESCAPE",
+        "type": "key"
+      },
+      "secondary": {
+        "code": "P",
+        "type": "key"
+      }
+    },
+    "sprint": {
+      "primary": {
+        "code": "RIGHT_SHIFT",
+        "type": "key"
+      },
+      "secondary": {
+        "button": "LEFT_STICK",
+        "type": "gamepad_button"
+      }
+    },
+    "toggle_flashlight": {
+      "primary": {
+        "code": "F",
+        "type": "key"
+      },
+      "secondary": {
+        "button": "Y",
+        "type": "gamepad_button"
+      }
+    }
+  },
+  "format": "engine-bindings",
+  "formatVersion": 1,
+  "profile": "Left-handed"
+}

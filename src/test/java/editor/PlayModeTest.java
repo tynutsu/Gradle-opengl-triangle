@@ -58,6 +58,50 @@ public class PlayModeTest {
     }
 
     @Test
+    void gameCameraFromControllerFollowsTheWalkedPose() {
+        Scene scene = sceneWithCubeAndLight();
+        Entity cameraEntity = scene.createEntity("Main Camera");
+        scene.addComponent(cameraEntity,
+                new Transform(new Vec3(0, 1.6f, 5), Vec3.ZERO, Vec3.ONE));
+        Camera camera = new Camera();
+        scene.addComponent(cameraEntity, camera);
+        updateTransforms(scene);
+
+        input.PlayerController controller = new input.PlayerController();
+        assertTrue(controller.attach(scene));
+        input.FakeInputSource source = new input.FakeInputSource();
+        input.InputManager manager = new input.InputManager(source,
+                input.ActionMap.load(java.nio.file.Paths.get("config", "default-bindings.json")),
+                new input.InputSettings(),
+                new input.CalibrationStore(java.nio.file.Paths.get("config", "input-calibration.json")),
+                input.KeyNameProviders.qwerty());
+        source.pressKey(org.lwjgl.glfw.GLFW.GLFW_KEY_W);
+        manager.update(1 / 60f);
+        controller.update(manager, 1, scene);
+        updateTransforms(scene);
+
+        CameraSystem.ResolvedCamera resolved = PlayMode.gameCamera(scene, 16f / 9f, controller);
+        // One second forward at 4 m/s from z=5: the controller is now near z=1.
+        assertEquals(1.0f, controller.position().z(), 0.01f);
+        assertEquals(1.6f, controller.position().y(), 0.01f);
+        // And the game camera looks from exactly that pose.
+        Mat4 expectedView = Mat4.lookAt(controller.position(),
+                controller.position().add(controller.forward()), new Vec3(0, 1, 0));
+        assertEquals(expectedView, resolved.view());
+    }
+
+    @Test
+    void gameCameraFallsBackWhenTheControllerCannotAttach() {
+        Scene scene = sceneWithCubeAndLight();
+        input.PlayerController controller = new input.PlayerController();
+        assertFalse(controller.attach(scene));
+        CameraSystem.ResolvedCamera withController = PlayMode.gameCamera(scene, 16f / 9f, controller);
+        CameraSystem.ResolvedCamera fixed = PlayMode.gameCamera(scene, 16f / 9f);
+        assertEquals(fixed.view(), withController.view());
+        assertEquals(fixed.projection(), withController.projection());
+    }
+
+    @Test
     void stopRestoresSceneByteIdentical() {
         Scene scene = sceneWithCubeAndLight();
         String before = new SceneSerializer().toJson(scene);

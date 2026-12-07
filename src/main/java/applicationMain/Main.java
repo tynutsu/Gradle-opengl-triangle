@@ -5,12 +5,19 @@ import assets.AssetRecord;
 import assets.HotReloadService;
 import audio.AudioManager;
 import audio.AudioSystem;
+import audio.FootstepPlayer;
 import audio.ReverbPreset;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import core.Config;
 import core.render.DesktopGlBackend;
 import core.render.RenderBackend;
+import input.GlfwInputSource;
+import input.InputAction;
+import input.InputManager;
+import input.InputSettingsStore;
+import input.InputSetup;
+import input.PlayerController;
 import loader.GpuResourceTracker;
 import org.lwjgl.Version;
 import org.slf4j.Logger;
@@ -68,12 +75,14 @@ import java.nio.file.Paths;
  * reload now reaches the GPU: a changed texture is re-uploaded
  * and a changed material re-read on the next frame.</p>
  *
- * <p>The backend currently always enables vsync
- * ({@code glfwSwapInterval(1)} in
- * {@link DesktopGlBackend#createContext}); the configured
- * {@code engine.vsync} value is logged but not yet honoured.
- * A vsync toggle on the backend context is a small follow-up,
- * not part of Issue 08.</p>
+ * <p>Phase 5 (Issue 15): the game reads input through the
+ * {@link input.InputManager} — actions, not keys — and the
+ * player controller walks the scene's main camera (or first
+ * camera, or PlayerStart) from the keyboard/mouse or a
+ * standard gamepad. Losing focus pauses the game (and
+ * resumes on focus gain only when the pause came from the
+ * focus loss); the Pause action (Esc / gamepad Start) pauses
+ * too. Footsteps play from the controller's step events.</p>
  */
 public class Main {
 
@@ -138,6 +147,22 @@ public class Main {
         displayCreated = true;
         LOGGER.info("OpenGL version: {}", currentContext.versionString());
 
+        long windowHandle = currentContext.windowHandle();
+        // Phase 5 (Issue 15): the input manager, the player
+        // controller and the footstep player. The controller
+        // attaches to the scene's main camera (or first camera,
+        // or PlayerStart) and spawns there; a scene it cannot
+        // attach to renders from the fixed game camera. The
+        // cursor is captured for mouse look — this is the game,
+        // not the editor.
+        InputManager inputManager = InputSetup.create(
+                new GlfwInputSource(windowHandle), Paths.get("config"),
+                InputSettingsStore.load(Config.USER_PATH));
+        inputManager.setCursorCaptured(true);
+        PlayerController playerController = new PlayerController();
+        FootstepPlayer footstepPlayer = new FootstepPlayer(audioManager);
+        playerController.setStepListener(position -> footstepPlayer.playStep(position));
+
         Path scenePath = args.length > 0 ? Paths.get(args[0]) : DEFAULT_SCENE;
         final Scene scene;
         try {
@@ -146,6 +171,8 @@ public class Main {
             throw new IllegalStateException("Cannot load scene " + scenePath + ": " + e.getMessage(), e);
         }
         LOGGER.info("Loaded scene '{}' ({} entities) from {}", scene.name(), scene.entityCount(), scenePath);
+        playerController.attach(scene);
+        playerController.spawnFromScene(scene);
 
         // The scene's reverb preset (Chapter 05 §5.5); an
         // unknown name falls back to "none" with a WARN.
@@ -164,17 +191,62 @@ public class Main {
         long startedAtMillis = System.currentTimeMillis();
         long frames = 0;
         long lastFrameNanos = System.nanoTime();
+        // Phase 5 (Issue 15): paused state. A focus loss
+        // pauses and a focus gain resumes it — but only a
+        // focus-loss pause resumes that way; a deliberate
+        // Pause (Esc / gamepad Start) stays paused until the
+        // player presses Pause again.
+        boolean[] paused = {false};
+        boolean[] pausedByFocusLoss = {false};
+        inputManager.addFocusLostListener(() -> {
+            if (!paused[0]) {
+                paused[0] = true;
+                pausedByFocusLoss[0] = true;
+                audioManager.pauseAll();
+                LOGGER.info("Paused (window lost focus)");
+            }
+        });
+        inputManager.addFocusGainedListener(() -> {
+            if (paused[0] && pausedByFocusLoss[0]) {
+                paused[0] = false;
+                pausedByFocusLoss[0] = false;
+                audioManager.resumeAll();
+                LOGGER.info("Resumed (window gained focus)");
+            }
+        });
         while (!currentContext.shouldClose()) {
             long nowNanos = System.nanoTime();
             float deltaTimeSeconds = (nowNanos - lastFrameNanos) / 1_000_000_000.0f;
             lastFrameNanos = nowNanos;
-            scheduler.update(scene, deltaTimeSeconds);
-            audioManager.update(deltaTimeSeconds);
+            inputManager.update(deltaTimeSeconds);
+            for (String toast : inputManager.drainToasts()) {
+                LOGGER.info("Input: {}", toast);
+            }
+            if (inputManager.wasPressed(InputAction.PAUSE)) {
+                paused[0] = !paused[0];
+                pausedByFocusLoss[0] = false;
+                if (paused[0]) {
+                    audioManager.pauseAll();
+                    inputManager.setCursorCaptured(false);
+                    LOGGER.info("Paused");
+                } else {
+                    audioManager.resumeAll();
+                    inputManager.setCursorCaptured(true);
+                    LOGGER.info("Resumed");
+                }
+            }
+            float effectiveDt = paused[0] ? 0 : deltaTimeSeconds;
+            if (!paused[0]) {
+                playerController.update(inputManager, deltaTimeSeconds, scene);
+            }
+            scheduler.update(scene, effectiveDt);
+            audioManager.update(effectiveDt);
             renderer.render(scene, currentContext);
             currentContext.swapBuffers();
             frames++;
         }
 
+        inputManager.setCursorCaptured(false);
         audioSystem.stopPlay();
         audioManager.shutdown();
         renderer.clear();

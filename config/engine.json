@@ -14,5 +14,14 @@
     "voice": 1.0,
     "muted": false,
     "doppler": true
+  },
+  "input": {
+    "mouseSensitivity": 1.0,
+    "invertY": false,
+    "deadZone": 0.15,
+    "triggerDeadZone": 0.05,
+    "responseCurve": "linear",
+    "sprintToggle": false,
+    "activeProfile": "Default"
   }
 }

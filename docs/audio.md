@@ -145,14 +145,16 @@ listed below.
 | Collect chime | `sfx/collect-chime.wav` | SFX |
 
 Footsteps are triggered by the player controller (Chapter
-06, Issue 15) — there is no controller yet, so no footstep
-trigger exists in Phase 4; the clips are in the repo and the
-random-pick / pitch-±10% rule is the controller's job.
-Likewise the collect chime's rising pitch (1.0, 1.1, 1.25
-per lantern) and the door creak on open are triggered by
-gameplay that does not exist yet (scripting, Chapter 10) —
-the scene wires the sources; the triggers arrive with the
-systems that own them.
+06, Issue 15): `PlayerController` fires a step event every
+1.6 m walked, and `FootstepPlayer` (`audio/FootstepPlayer.java`)
+plays a random pick from `sfx/footstep-01..04.wav` at pitch
+0.9–1.1 on the SFX bus, spatialised at 1 m / 12 m. Both the
+shipped game (`Main`) and the editor's Play mode wire the
+step listener to the player. Likewise the collect chime's
+rising pitch (1.0, 1.1, 1.25 per lantern) and the door creak
+on open are triggered by gameplay that does not exist yet
+(scripting, Chapter 10) — the scene wires the sources; the
+triggers arrive with the systems that own them.
 
 ## What is still a placeholder
 
