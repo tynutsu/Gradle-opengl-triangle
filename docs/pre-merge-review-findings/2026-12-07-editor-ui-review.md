@@ -21,22 +21,22 @@ bugs, not just taste issues.
 
 | # | Finding | Status |
 |---|---------|--------|
-| 1 | Toolbar buttons spill 8 px below the toolbar and collide with the overlay chip — Critical | OPEN |
-| 2 | The Speed slider is unreadable (black rectangle, label "Spee") — Critical/Major | OPEN |
-| 3 | Nothing is measured or clipped, so labels overflow or are cut mid-word — Critical | OPEN |
-| 4 | Both search fields are unlabelled black rectangles — Major | OPEN |
-| 5 | Toolbar is 15 identical buttons in one flat run, no grouping, no real active state — Major | OPEN |
-| 6 | Outliner row is cryptic: "[M] o Triangle" — Major | OPEN |
-| 7 | The viewport looks empty — the triangle is nearly invisible (RGB delta 9, 4, 1) — Major/Critical | OPEN |
-| 8 | Content-browser cards are identical flat green squares, no thumbnails — Major/Minor | OPEN |
-| 9 | Right column and browser are mostly empty dark void, no empty states — Major | OPEN |
-| 10 | Splitters are undiscoverable; status text is stranded — Minor | OPEN |
-| 11 | Typography: one size, one weight, low contrast — Minor | OPEN |
-| 12 | Three competing titles repeat the same information — Minor | OPEN |
-| 13 | "Reimport" looks enabled when it can do nothing — Minor | OPEN |
-| 14 | Text is blurry / smudged everywhere (SDF smoothing not scaled to rendered size) — Major | OPEN |
-| 15 | The truncation character renders as a missing-glyph box (U+2026 not in the SDF atlas) — Major | OPEN |
-| 16 | The overlay chip duplicates the toolbar and shows noise ("1 entities", empty Undo/Redo dashes) — Minor | OPEN |
+| 1 | Toolbar buttons spill 8 px below the toolbar and collide with the overlay chip — Critical | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 2 | The Speed slider is unreadable (black rectangle, label "Spee") — Critical/Major | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 3 | Nothing is measured or clipped, so labels overflow or are cut mid-word — Critical | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 4 | Both search fields are unlabelled black rectangles — Major | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 5 | Toolbar is 15 identical buttons in one flat run, no grouping, no real active state — Major | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 6 | Outliner row is cryptic: "[M] o Triangle" — Major | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 7 | The viewport looks empty — the triangle is nearly invisible (RGB delta 9, 4, 1) — Major/Critical | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 8 | Content-browser cards are identical flat green squares, no thumbnails — Major/Minor | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 9 | Right column and browser are mostly empty dark void, no empty states — Major | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 10 | Splitters are undiscoverable; status text is stranded — Minor | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 11 | Typography: one size, one weight, low contrast — Minor | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 12 | Three competing titles repeat the same information — Minor | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 13 | "Reimport" looks enabled when it can do nothing — Minor | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 14 | Text is blurry / smudged everywhere (SDF smoothing not scaled to rendered size) — Major | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 15 | The truncation character renders as a missing-glyph box (U+2026 not in the SDF atlas) — Major | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
+| 16 | The overlay chip duplicates the toolbar and shows noise ("1 entities", empty Undo/Redo dashes) — Minor | Addressed — PR #77, merged 2026-12-08 (55b0b94) |
 
 ## Verdict in one line
 
