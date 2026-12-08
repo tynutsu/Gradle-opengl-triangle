@@ -1,4 +1,4 @@
-package ui.minimal;
+package ui;
 
 import java.util.Set;
 

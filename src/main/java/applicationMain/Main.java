@@ -4,6 +4,8 @@ import assets.AssetDatabase;
 import assets.AssetRecord;
 import assets.HotReloadService;
 import audio.AudioManager;
+import audio.AudioSettings;
+import audio.AudioSettingsStore;
 import audio.AudioSystem;
 import audio.FootstepPlayer;
 import audio.ReverbPreset;
@@ -13,22 +15,49 @@ import core.Config;
 import core.render.DesktopGlBackend;
 import core.render.RenderBackend;
 import input.GlfwInputSource;
+import input.HudPrompt;
 import input.InputAction;
 import input.InputManager;
+import input.InputProfile;
 import input.InputSettingsStore;
 import input.InputSetup;
+import input.KeyNameProviders;
 import input.PlayerController;
+import input.ProfileStore;
+import input.RemappingSession;
 import loader.GpuResourceTracker;
 import org.lwjgl.Version;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import renderEngine.FrameProfiler;
 import renderEngine.PbrRenderer;
+import renderEngine.UiRenderer;
 import scene.Scene;
 import scene.SceneLoadException;
 import scene.SceneSerializer;
 import scene.SystemScheduler;
 import scene.TransformSystem;
+import ui.GameSession;
+import ui.Hud;
+import ui.I18n;
+import ui.LoadingScreen;
+import ui.LoseScreen;
+import ui.MainMenuScreen;
+import ui.MenuAction;
+import ui.PauseScreen;
+import ui.ScreenManager;
+import ui.SettingsScreen;
+import ui.Theme;
+import ui.UiContext;
+import ui.UiDrawList;
+import ui.UiInput;
+import ui.UiInputBridge;
+import ui.UiNav;
+import ui.UiRect;
+import ui.UiSettingsStore;
+import ui.WinScreen;
+import video.DisplayModeChangeSession;
 import video.FramePacer;
 import video.VideoBenchmark;
 import video.VideoSettings;
@@ -89,6 +118,16 @@ import java.nio.file.Paths;
  * resumes on focus gain only when the pause came from the
  * focus loss); the Pause action (Esc / gamepad Start) pauses
  * too. Footsteps play from the controller's step events.</p>
+ *
+ * <p>Phase 7 (Issue 17): the game opens on a main menu and
+ * runs through a {@link ScreenManager} — menu → playing →
+ * pause → settings → resume → win/lose — with the Chapter 08
+ * widget set, the HUD and the settings screen driving the
+ * real video, audio and input settings. The demo level has
+ * no real objective yet, so the win/lose triggers are the
+ * F9/F10 debug keys and the pause menu's demo button (ADR
+ * 0016); the HUD's lantern row and caught vignette degrade
+ * honestly until gameplay exists.
  */
 public class Main {
 
@@ -169,17 +208,36 @@ public class Main {
         LOGGER.info("OpenGL version: {}", currentContext.versionString());
 
         long windowHandle = currentContext.windowHandle();
+        // Phase 7 (Issue 17): the UI — theme, i18n, screen
+        // manager, game session, HUD. The language and best
+        // time come from the user file's "ui" block; the
+        // loading screen below is the first frame the player
+        // sees, while the scene loads.
+        UiSettingsStore.UiSettings uiSettings = UiSettingsStore.load(Config.USER_PATH);
+        I18n i18n = new I18n(uiSettings.language());
+        UiContext ui = new UiContext();
+        ui.setTheme(Theme.load(Paths.get("assets", "ui", "theme.json")));
+        UiRenderer uiRenderer = new UiRenderer(backend);
+        ui.setTextMetrics(uiRenderer::textWidth);
+        ScreenManager screens = new ScreenManager(ScreenManager.Screen.MAIN_MENU);
+        GameSession session = new GameSession();
+        session.setBestTimeSeconds(uiSettings.bestTimeSeconds());
+        showLoadingScreen(backend, currentContext, ui, uiRenderer, i18n,
+                videoSettings.width(), videoSettings.height(), 0.1f);
+
         // Phase 5 (Issue 15): the input manager, the player
         // controller and the footstep player. The controller
         // attaches to the scene's main camera (or first camera,
         // or PlayerStart) and spawns there; a scene it cannot
         // attach to renders from the fixed game camera. The
-        // cursor is captured for mouse look — this is the game,
-        // not the editor.
+        // cursor is captured for mouse look only while playing
+        // — the menu is mouse-driven, so it starts released.
         InputManager inputManager = InputSetup.create(
                 new GlfwInputSource(windowHandle), Paths.get("config"),
                 InputSettingsStore.load(Config.USER_PATH));
-        inputManager.setCursorCaptured(true);
+        UiInputBridge uiInputBridge = new UiInputBridge(windowHandle);
+        RemappingSession remappingSession = new RemappingSession(inputManager.actionMap());
+        HudPrompt hudPrompt = new HudPrompt(inputManager.actionMap(), KeyNameProviders.glfw());
         PlayerController playerController = new PlayerController();
         FootstepPlayer footstepPlayer = new FootstepPlayer(audioManager);
         playerController.setStepListener(position -> footstepPlayer.playStep(position));
@@ -224,67 +282,306 @@ public class Main {
         long startedAtMillis = System.currentTimeMillis();
         long frames = 0;
         long lastFrameNanos = System.nanoTime();
-        // Phase 5 (Issue 15): paused state. A focus loss
-        // pauses and a focus gain resumes it — but only a
-        // focus-loss pause resumes that way; a deliberate
-        // Pause (Esc / gamepad Start) stays paused until the
-        // player presses Pause again.
-        boolean[] paused = {false};
+        // Phase 7 (Issue 17): the screen flow owns pause now —
+        // the old paused[] boolean is gone. A focus loss pauses
+        // (and a focus gain resumes it) only when the pause came
+        // from the focus loss; a deliberate Pause stays paused
+        // until the player resumes from the pause screen.
         boolean[] pausedByFocusLoss = {false};
         inputManager.addFocusLostListener(() -> {
-            if (!paused[0]) {
-                paused[0] = true;
+            if (screens.isCurrent(ScreenManager.Screen.PLAYING)) {
+                screens.push(ScreenManager.Screen.PAUSED);
                 pausedByFocusLoss[0] = true;
+                inputManager.setCursorCaptured(false);
                 audioManager.pauseAll();
                 LOGGER.info("Paused (window lost focus)");
             }
         });
         inputManager.addFocusGainedListener(() -> {
-            if (paused[0] && pausedByFocusLoss[0]) {
-                paused[0] = false;
+            if (pausedByFocusLoss[0] && screens.isCurrent(ScreenManager.Screen.PAUSED)) {
                 pausedByFocusLoss[0] = false;
+                screens.pop();
+                inputManager.setCursorCaptured(true);
                 audioManager.resumeAll();
                 LOGGER.info("Resumed (window gained focus)");
             }
         });
+        // Phase 7 (Issue 17): the settings screen's callbacks.
+        // Video applies + persists, starting the 15-second
+        // display-mode session when the mode or resolution
+        // changed; audio and input persist debounced; language
+        // persists immediately with the best time. The live
+        // video settings sit behind a holder because the
+        // first-run benchmark above reassigns the local.
+        final VideoSettings[] liveVideo = {videoSettings};
+        final DisplayModeChangeSession[] displayModeSession = {null};
+        final long[] lastAudioSaveMillis = {0};
+        final boolean[] audioDirty = {false};
+        final long[] lastInputSaveMillis = {0};
+        final boolean[] inputDirty = {false};
+        SettingsScreen settingsScreen = new SettingsScreen();
+        SettingsScreen.Callbacks settingsCallbacks = new SettingsScreen.Callbacks() {
+            @Override
+            public void applyVideo(VideoSettings settings) {
+                VideoSettings old = new VideoSettings(liveVideo[0]);
+                boolean modeChanged = old.displayMode() != settings.displayMode()
+                        || old.width() != settings.width() || old.height() != settings.height();
+                liveVideo[0].copyFrom(settings);
+                liveVideo[0].apply(currentContext, renderer);
+                framePacer.setFpsCap(liveVideo[0].fpsCap());
+                try {
+                    if (modeChanged && (displayModeSession[0] == null
+                            || displayModeSession[0].isDone())) {
+                        displayModeSession[0] = new DisplayModeChangeSession(
+                                old, liveVideo[0], Config.USER_PATH);
+                        displayModeSession[0].begin();
+                    } else {
+                        VideoSettingsStore.save(Config.USER_PATH, liveVideo[0]);
+                    }
+                } catch (IOException e) {
+                    LOGGER.warn("Could not save video settings: {}", e.getMessage());
+                }
+            }
+
+            @Override
+            public void audioChanged() {
+                audioDirty[0] = true;
+            }
+
+            @Override
+            public void inputChanged() {
+                inputDirty[0] = true;
+            }
+
+            @Override
+            public void languageChanged(String languageTag) {
+                persistUiSettings(session, i18n);
+            }
+        };
         while (!currentContext.shouldClose()) {
             long frameStartNanos = System.nanoTime();
-            long nowNanos = frameStartNanos;
-            float deltaTimeSeconds = (nowNanos - lastFrameNanos) / 1_000_000_000.0f;
-            lastFrameNanos = nowNanos;
+            float deltaTimeSeconds = (frameStartNanos - lastFrameNanos) / 1_000_000_000.0f;
+            lastFrameNanos = frameStartNanos;
             inputManager.update(deltaTimeSeconds);
             for (String toast : inputManager.drainToasts()) {
                 LOGGER.info("Input: {}", toast);
             }
-            if (inputManager.wasPressed(InputAction.PAUSE)) {
-                paused[0] = !paused[0];
-                pausedByFocusLoss[0] = false;
-                if (paused[0]) {
-                    audioManager.pauseAll();
-                    inputManager.setCursorCaptured(false);
-                    LOGGER.info("Paused");
-                } else {
-                    audioManager.resumeAll();
-                    inputManager.setCursorCaptured(true);
-                    LOGGER.info("Resumed");
+            // Debounced persistence for audio/input settings
+            // changed in the settings screen.
+            long nowMillis = System.currentTimeMillis();
+            if (audioDirty[0] && nowMillis - lastAudioSaveMillis[0] >= AudioSettingsStore.DEBOUNCE_MILLIS) {
+                try {
+                    AudioSettingsStore.save(Config.USER_PATH, audioManager.settings());
+                    lastAudioSaveMillis[0] = nowMillis;
+                } catch (IOException e) {
+                    LOGGER.warn("Could not save audio settings: {}", e.getMessage());
+                }
+                audioDirty[0] = false;
+            }
+            if (inputDirty[0] && nowMillis - lastInputSaveMillis[0] >= AudioSettingsStore.DEBOUNCE_MILLIS) {
+                try {
+                    InputSettingsStore.save(Config.USER_PATH, inputManager.settings());
+                    new ProfileStore(Paths.get("config", "input-profiles")).save(
+                            new InputProfile(inputManager.settings().activeProfile(),
+                                    inputManager.actionMap(), inputManager.settings()));
+                    lastInputSaveMillis[0] = nowMillis;
+                } catch (IOException e) {
+                    LOGGER.warn("Could not save input settings: {}", e.getMessage());
+                }
+                inputDirty[0] = false;
+            }
+            screens.update(deltaTimeSeconds);
+            // The UI reads input through the bridge (mouse
+            // position, clicks, typed text) and the action map
+            // (keyboard/gamepad navigation).
+            ui.setContentScale(contentScale(currentContext, liveVideo[0]));
+            var uiInput = uiInputBridge.poll(inputManager);
+            var nav = UiNav.fromInput(inputManager);
+            float logicalWidth = liveVideo[0].width();
+            float logicalHeight = liveVideo[0].height();
+            // Game updates for the current screen. The win/lose
+            // demo triggers live here: F9 completes the level,
+            // F10 loses it (ADR 0016 — no real objective yet).
+            switch (screens.current()) {
+                case MAIN_MENU, SETTINGS, WIN, LOSE, LOADING -> {
+                    scheduler.update(scene, 0);
+                    audioManager.update(0);
+                }
+                case PAUSED -> {
+                    scheduler.update(scene, 0);
+                    audioManager.update(0);
+                    if (nav.back()) {
+                        pausedByFocusLoss[0] = false;
+                        screens.pop();
+                        inputManager.setCursorCaptured(true);
+                        audioManager.resumeAll();
+                        LOGGER.info("Resumed");
+                    }
+                }
+                case PLAYING -> {
+                    if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_F12)) {
+                        session.toggleHud();
+                    }
+                    if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_F9)) {
+                        session.completeLevel();
+                        persistUiSettings(session, i18n);
+                        screens.show(ScreenManager.Screen.WIN);
+                        inputManager.setCursorCaptured(false);
+                        audioManager.pauseAll();
+                        LOGGER.info("Level complete (demo trigger F9)");
+                    } else if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_F10)) {
+                        session.failLevel();
+                        screens.show(ScreenManager.Screen.LOSE);
+                        inputManager.setCursorCaptured(false);
+                        audioManager.pauseAll();
+                        LOGGER.info("Level lost (demo trigger F10)");
+                    } else if (nav.back()) {
+                        pausedByFocusLoss[0] = false;
+                        screens.push(ScreenManager.Screen.PAUSED);
+                        inputManager.setCursorCaptured(false);
+                        audioManager.pauseAll();
+                        LOGGER.info("Paused");
+                    } else {
+                        // Text input suspends game actions
+                        // (Chapter 08 §8.2) — no text field is
+                        // open while playing today, but the rule
+                        // is wired, not assumed.
+                        if (!ui.isTextInputActive()) {
+                            playerController.update(inputManager, deltaTimeSeconds, scene);
+                        }
+                        session.update(deltaTimeSeconds);
+                        scheduler.update(scene, deltaTimeSeconds);
+                        audioManager.update(deltaTimeSeconds);
+                    }
                 }
             }
-            float effectiveDt = paused[0] ? 0 : deltaTimeSeconds;
-            if (!paused[0]) {
-                playerController.update(inputManager, deltaTimeSeconds, scene);
+            // UI for the (possibly just changed) screen, over the scene.
+            ui.beginFrame(uiInput, nav);
+            MenuAction action = MenuAction.NONE;
+            switch (screens.current()) {
+                case MAIN_MENU -> {
+                    renderer.render(scene, currentContext);
+                    action = MainMenuScreen.build(ui, i18n, logicalWidth, logicalHeight);
+                    switch (action) {
+                        case PLAY -> {
+                            session.startLevel(0);
+                            session.setPromptAction(InputAction.INTERACT);
+                            screens.show(ScreenManager.Screen.PLAYING);
+                            inputManager.setCursorCaptured(true);
+                            audioManager.resumeAll();
+                        }
+                        case OPEN_SETTINGS -> screens.push(ScreenManager.Screen.SETTINGS);
+                        case QUIT_GAME -> currentContext.requestClose();
+                        default -> {
+                        }
+                    }
+                }
+                case PLAYING -> {
+                    renderer.render(scene, currentContext);
+                    Hud.build(ui, session, hudPrompt, i18n, inputManager.actionMap(),
+                            inputManager.keyNames(), logicalWidth, logicalHeight);
+                }
+                case PAUSED -> {
+                    renderer.render(scene, currentContext);
+                    action = PauseScreen.build(ui, i18n, logicalWidth, logicalHeight);
+                    switch (action) {
+                        case RESUME -> {
+                            pausedByFocusLoss[0] = false;
+                            screens.pop();
+                            inputManager.setCursorCaptured(true);
+                            audioManager.resumeAll();
+                            LOGGER.info("Resumed");
+                        }
+                        case OPEN_SETTINGS -> screens.push(ScreenManager.Screen.SETTINGS);
+                        case QUIT_TO_MENU -> {
+                            screens.show(ScreenManager.Screen.MAIN_MENU);
+                            inputManager.setCursorCaptured(false);
+                        }
+                        case COMPLETE_LEVEL_DEMO -> {
+                            session.completeLevel();
+                            persistUiSettings(session, i18n);
+                            screens.show(ScreenManager.Screen.WIN);
+                            inputManager.setCursorCaptured(false);
+                            audioManager.pauseAll();
+                            LOGGER.info("Level complete (demo button)");
+                        }
+                        default -> {
+                        }
+                    }
+                }
+                case SETTINGS -> {
+                    renderer.render(scene, currentContext);
+                    SettingsScreen.Dependencies deps = new SettingsScreen.Dependencies(
+                            liveVideo[0], audioManager.settings(), inputManager, remappingSession,
+                            i18n, displayModeSession[0], settingsCallbacks);
+                    action = settingsScreen.build(ui, deps, logicalWidth, logicalHeight, deltaTimeSeconds);
+                    if (action == MenuAction.BACK) {
+                        screens.pop();
+                    }
+                    if (displayModeSession[0] != null && displayModeSession[0].isDone()) {
+                        displayModeSession[0] = null;
+                    }
+                }
+                case WIN -> {
+                    renderer.render(scene, currentContext);
+                    action = WinScreen.build(ui, i18n, session, logicalWidth, logicalHeight);
+                    switch (action) {
+                        case RESTART_LEVEL -> {
+                            session.startLevel(0);
+                            session.setPromptAction(InputAction.INTERACT);
+                            screens.show(ScreenManager.Screen.PLAYING);
+                            inputManager.setCursorCaptured(true);
+                            audioManager.resumeAll();
+                        }
+                        case QUIT_TO_MENU -> {
+                            screens.show(ScreenManager.Screen.MAIN_MENU);
+                            inputManager.setCursorCaptured(false);
+                        }
+                        default -> {
+                        }
+                    }
+                }
+                case LOSE -> {
+                    renderer.render(scene, currentContext);
+                    action = LoseScreen.build(ui, i18n, logicalWidth, logicalHeight);
+                    switch (action) {
+                        case RESTART_LEVEL -> {
+                            session.startLevel(0);
+                            session.setPromptAction(InputAction.INTERACT);
+                            screens.show(ScreenManager.Screen.PLAYING);
+                            inputManager.setCursorCaptured(true);
+                            audioManager.resumeAll();
+                        }
+                        case QUIT_TO_MENU -> {
+                            screens.show(ScreenManager.Screen.MAIN_MENU);
+                            inputManager.setCursorCaptured(false);
+                        }
+                        default -> {
+                        }
+                    }
+                }
+                case LOADING -> {
+                    renderer.render(scene, currentContext);
+                    LoadingScreen.build(ui, i18n, logicalWidth, logicalHeight, 1, null);
+                }
             }
-            scheduler.update(scene, effectiveDt);
-            audioManager.update(effectiveDt);
-            renderer.render(scene, currentContext);
+            if (screens.isFading()) {
+                int alpha = (int) ((1 - screens.fadeAlpha()) * 255);
+                ui.fill(new UiRect(0, 0, logicalWidth, logicalHeight), alpha << 24);
+            }
+            UiDrawList drawList = ui.endFrame();
+            uiRenderer.render(drawList, currentContext.framebufferWidth(),
+                    currentContext.framebufferHeight());
             currentContext.swapBuffers();
             frames++;
             // Phase 6 (Issue 16): the FPS cap (§7.5) paces the
             // frame, and the one-time preset suggestion fires
-            // after 30 consecutive over-target frames — the
-            // toast itself is Phase 7 UI, so the suggestion is
-            // a WARN in the log until then.
+            // after 30 consecutive over-target frames — as a
+            // transient HUD message now (Phase 7 UI exists), as
+            // well as the WARN in the log.
             framePacer.recordFrameTimeNanos(System.nanoTime() - frameStartNanos);
             if (framePacer.pollPresetSuggestion()) {
+                session.showMessage("Performance is below target — try a lower preset", 5);
                 LOGGER.warn("Performance is below target for 30 frames — try a lower preset (MEDIUM?)");
             }
             framePacer.pace(frameStartNanos);
@@ -294,6 +591,7 @@ public class Main {
         audioSystem.stopPlay();
         audioManager.shutdown();
         renderer.clear();
+        uiRenderer.clear();
         currentContext.close();
         context = null;
         displayCreated = false;
@@ -307,6 +605,43 @@ public class Main {
                 averages.systemsMs().getOrDefault("opaque", 0.0),
                 averages.systemsMs().getOrDefault("transparent", 0.0));
         GpuResourceTracker.reportLeaks();
+    }
+
+    /**
+     * The loading screen (Chapter 08 §8.1): one frame over a
+     * dark clear, presented before the scene loads, so the
+     * player sees "Loading…" instead of a black window while
+     * the level file is read.
+     */
+    private static void showLoadingScreen(DesktopGlBackend backend, RenderBackend.Context context,
+                                          UiContext ui, UiRenderer uiRenderer, I18n i18n,
+                                          float width, float height, float progress) {
+        backend.clear(0.10f, 0.13f, 0.19f, 1.0f);
+        float scale = Math.max(1, context.framebufferWidth() / Math.max(1f, width));
+        ui.setContentScale(scale);
+        ui.beginFrame(UiInput.idle());
+        LoadingScreen.build(ui, i18n, width, height, progress, null);
+        uiRenderer.render(ui.endFrame(), context.framebufferWidth(), context.framebufferHeight());
+        context.swapBuffers();
+    }
+
+    /**
+     * The content scale (Chapter 08 §8.2): the framebuffer is
+     * wider than the window on a scaled display, so logical
+     * pixels are the window size and the scale is the ratio.
+     */
+    private static float contentScale(RenderBackend.Context context, VideoSettings video) {
+        return Math.max(1, context.framebufferWidth() / Math.max(1f, (float) video.width()));
+    }
+
+    /** Persists the UI settings (language + best time) — a WARN, never a crash, on failure. */
+    private static void persistUiSettings(GameSession session, I18n i18n) {
+        try {
+            UiSettingsStore.save(Config.USER_PATH,
+                    new UiSettingsStore.UiSettings(i18n.language(), session.bestTimeSeconds()));
+        } catch (IOException e) {
+            LOGGER.warn("Could not save UI settings: {}", e.getMessage());
+        }
     }
 
     /**

@@ -8,7 +8,7 @@ import scene.MeshRenderer;
 import scene.Scene;
 import scene.Transform;
 import scene.Vec3;
-import ui.minimal.UiRect;
+import ui.UiRect;
 
 /**
  * Viewport picking (Chapter 04 §4.3): click an entity to select

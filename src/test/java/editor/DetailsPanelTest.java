@@ -13,7 +13,7 @@ import scene.Scene;
 import scene.SystemScheduler;
 import scene.Transform;
 import scene.Vec3;
-import ui.minimal.UiContext;
+import ui.UiContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

@@ -21,8 +21,8 @@ import renderEngine.TestGlContext;
 import renderEngine.UiRenderer;
 import scene.Scene;
 import scene.SceneSerializer;
-import ui.minimal.UiContext;
-import ui.minimal.UiDrawList;
+import ui.UiContext;
+import ui.UiDrawList;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;

@@ -1,4 +1,4 @@
-package ui.minimal;
+package ui;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Unit layer: the ui-minimal widgets with scripted input — no GL,
+ * Unit layer: the ui widgets with scripted input — no GL,
  * no window. Fails if a click, drag or keystroke returns the wrong
  * value, or if the draw list records the wrong commands.
  */

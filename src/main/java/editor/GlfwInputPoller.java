@@ -11,6 +11,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
@@ -31,6 +32,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_BRACKET;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_CONTROL;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_Z;
@@ -84,7 +88,13 @@ public final class GlfwInputPoller {
             Map.entry(GLFW_KEY_ESCAPE, "ESCAPE"),
             Map.entry(GLFW_KEY_DELETE, "DELETE"),
             Map.entry(GLFW_KEY_LEFT, "LEFT"),
-            Map.entry(GLFW_KEY_RIGHT, "RIGHT"));
+            Map.entry(GLFW_KEY_RIGHT, "RIGHT"),
+            // Chapter 08 (Issue 17): the focus model navigates
+            // on Up/Down/Tab/Space, so the poller must report them.
+            Map.entry(GLFW_KEY_UP, "UP"),
+            Map.entry(GLFW_KEY_DOWN, "DOWN"),
+            Map.entry(GLFW_KEY_TAB, "TAB"),
+            Map.entry(GLFW_KEY_SPACE, "SPACE"));
 
     private final long window;
     private final StringBuilder typedText = new StringBuilder();

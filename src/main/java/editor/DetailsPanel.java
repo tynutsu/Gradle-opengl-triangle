@@ -22,8 +22,8 @@ import scene.SpriteRenderer;
 import scene.TextRenderer;
 import scene.Transform;
 import scene.Vec3;
-import ui.minimal.UiContext;
-import ui.minimal.UiRect;
+import ui.UiContext;
+import ui.UiRect;
 
 /**
  * The details panel (Chapter 04 §4.4): for the selected entity,
@@ -96,7 +96,11 @@ public final class DetailsPanel {
     /** Builds the details panel for the current selection into the panel's content rect. */
     public static void build(UiContext ui, InputSnapshot input, EditorApp.EditorState state,
                              EditorSelection selection, UiRect details) {
-        UiRect content = ui.panel("details", "Details", details);
+        // Chapter 08 (Issue 17): the details panel scrolls now.
+        // ADR 0015's known limitation was that a long component
+        // list cut off instead of spilling; the content is laid
+        // out past the panel's bottom and the wheel scrolls it.
+        UiRect content = ui.beginScrollPanel("details", "Details", details);
         Scene scene = state.scene;
         float y = content.y();
         if (selection.isEmpty()) {
@@ -108,12 +112,12 @@ public final class DetailsPanel {
                     content.x(), y + 20, UiContext.BODY_TEXT_SIZE, UiContext.TEXT_DIM);
             ui.label("or add one from the toolbar.",
                     content.x(), y + 38, UiContext.BODY_TEXT_SIZE, UiContext.TEXT_DIM);
-            ui.endPanel();
+            ui.endScrollPanel(y + 58);
             return;
         }
         if (selection.size() > 1) {
             y = buildMulti(ui, state, selection, content, y);
-            ui.endPanel();
+            ui.endScrollPanel(y);
             return;
         }
         Entity entity = selection.single();
@@ -136,7 +140,7 @@ public final class DetailsPanel {
         y = buildSection(ui, state, scene, entity, "TextRenderer", content, y,
                 startY -> buildText(ui, input, state, scene, entity, content, startY));
         y = buildAddComponent(ui, state, scene, entity, content, y);
-        ui.endPanel();
+        ui.endScrollPanel(y);
     }
 
     // ------------------------------------------------------------------ sections

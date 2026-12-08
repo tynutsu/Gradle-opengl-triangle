@@ -11,7 +11,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import scene.Camera;
 import scene.CameraSystem;
 import scene.Vec3;
-import ui.minimal.UiRect;
+import ui.UiRect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

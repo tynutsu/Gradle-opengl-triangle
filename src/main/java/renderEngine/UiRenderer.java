@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import core.render.RenderBackend;
 import scene.Mat4;
-import ui.minimal.UiDrawList;
+import ui.UiDrawList;
 
 /**
  * Turns a {@link UiDrawList} into pixels (Chapter 04 §4.2):
