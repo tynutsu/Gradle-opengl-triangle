@@ -26,7 +26,7 @@ public class ConfigTest {
         Config config = Config.load(temp.resolve("engine.json"), temp.resolve("user-settings.json"));
         assertEquals(1280, config.windowWidth());
         assertEquals(720, config.windowHeight());
-        assertEquals("Joy Application Tester", config.windowTitle());
+        assertEquals("Triangle Engine", config.windowTitle());
         assertTrue(config.vsync());
         assertEquals("INFO", config.logLevel());
     }

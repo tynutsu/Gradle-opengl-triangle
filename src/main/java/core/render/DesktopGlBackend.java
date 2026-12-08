@@ -40,6 +40,7 @@ import static org.lwjgl.glfw.GLFW.glfwPollEvents;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowAttrib;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowMonitor;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowSize;
+import static org.lwjgl.glfw.GLFW.glfwSetWindowTitle;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowShouldClose;
 import static org.lwjgl.glfw.GLFW.glfwShowWindow;
 import static org.lwjgl.glfw.GLFW.glfwSwapBuffers;
@@ -65,6 +66,7 @@ import static org.lwjgl.opengl.GL11.GL_POLYGON_OFFSET_FILL;
 import static org.lwjgl.opengl.GL11.GL_RENDERER;
 import static org.lwjgl.opengl.GL11.GL_RGBA;
 import static org.lwjgl.opengl.GL11.GL_RGBA8;
+import static org.lwjgl.opengl.GL11.GL_SCISSOR_TEST;
 import static org.lwjgl.opengl.GL11.GL_SRC_ALPHA;
 import static org.lwjgl.opengl.GL21.GL_SRGB8_ALPHA8;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
@@ -111,6 +113,7 @@ import static org.lwjgl.opengl.GL11.glBlendFunc;
 import static org.lwjgl.opengl.GL11.glDepthMask;
 import static org.lwjgl.opengl.GL11.glDisable;
 import static org.lwjgl.opengl.GL11.glEnable;
+import static org.lwjgl.opengl.GL11.glScissor;
 import static org.lwjgl.opengl.GL11.glGetFloat;
 import static org.lwjgl.opengl.GL11.glTexParameterf;
 import static org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE;
@@ -424,6 +427,17 @@ public class DesktopGlBackend implements RenderBackend {
         } else {
             glDisable(GL_BLEND);
         }
+    }
+
+    @Override
+    public void setScissor(int x, int y, int width, int height) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(x, y, Math.max(0, width), Math.max(0, height));
+    }
+
+    @Override
+    public void clearScissor() {
+        glDisable(GL_SCISSOR_TEST);
     }
 
     @Override
@@ -945,6 +959,11 @@ public class DesktopGlBackend implements RenderBackend {
         @Override
         public void setViewport(int x, int y, int width, int height) {
             glViewport(x, y, width, height);
+        }
+
+        @Override
+        public void setTitle(String title) {
+            glfwSetWindowTitle(window, title);
         }
 
         @Override

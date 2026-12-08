@@ -25,9 +25,11 @@ public class EditorLayoutTest {
         assertEquals(EditorLayout.TOOLBAR_HEIGHT, regions.toolbar().height(), 0.001f);
 
         // The viewport fills the space between the toolbar, the
-        // browser, and the right column (minus the splitter).
+        // browser, and the right column (minus the splitter) —
+        // and the status bar owns the bottom 22 px.
         assertEquals(EditorLayout.TOOLBAR_HEIGHT, regions.viewport().y(), 0.001f);
-        assertEquals(720 - EditorLayout.TOOLBAR_HEIGHT - EditorLayout.DEFAULT_BROWSER_HEIGHT,
+        assertEquals(720 - EditorLayout.TOOLBAR_HEIGHT - EditorLayout.DEFAULT_BROWSER_HEIGHT
+                        - EditorLayout.STATUS_BAR_HEIGHT,
                 regions.viewport().height(), 0.001f);
         assertEquals(1280 - EditorLayout.DEFAULT_RIGHT_WIDTH - EditorLayout.SPLITTER_THICKNESS,
                 regions.viewport().width(), 0.001f);
@@ -40,10 +42,18 @@ public class EditorLayoutTest {
         assertEquals(EditorLayout.DEFAULT_RIGHT_WIDTH, regions.outliner().width(), 0.001f);
         assertEquals(EditorLayout.DEFAULT_RIGHT_WIDTH, regions.details().width(), 0.001f);
 
-        // The browser spans the full width at the bottom.
-        assertEquals(720 - EditorLayout.DEFAULT_BROWSER_HEIGHT, regions.browser().y(), 0.001f);
+        // The browser spans the full width above the status bar.
+        assertEquals(720 - EditorLayout.DEFAULT_BROWSER_HEIGHT - EditorLayout.STATUS_BAR_HEIGHT,
+                regions.browser().y(), 0.001f);
         assertEquals(1280, regions.browser().width(), 0.001f);
         assertEquals(EditorLayout.DEFAULT_BROWSER_HEIGHT, regions.browser().height(), 0.001f);
+        assertEquals(regions.browser().bottom(), regions.statusBar().y(), 0.001f);
+
+        // The status bar spans the full width at the very bottom.
+        assertEquals(0, regions.statusBar().x(), 0.001f);
+        assertEquals(720 - EditorLayout.STATUS_BAR_HEIGHT, regions.statusBar().y(), 0.001f);
+        assertEquals(1280, regions.statusBar().width(), 0.001f);
+        assertEquals(EditorLayout.STATUS_BAR_HEIGHT, regions.statusBar().height(), 0.001f);
     }
 
     @Test
@@ -60,7 +70,8 @@ public class EditorLayoutTest {
     void browserSplitterResizesTheBrowser() {
         EditorLayout layout = new EditorLayout();
         layout.dragSplitter("browser", 640, 500, 1280, 720);
-        assertEquals(220, layout.browserHeight(), 0.001f);
+        // 720 - status bar 22 - mouse 500.
+        assertEquals(198, layout.browserHeight(), 0.001f);
     }
 
     @Test

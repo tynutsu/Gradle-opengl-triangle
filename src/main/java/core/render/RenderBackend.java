@@ -165,6 +165,14 @@ public interface RenderBackend {
         String versionString();
 
         /**
+         * Renames the window — the editor shows the open scene
+         * in its title ("Triangle Engine - Triangle"). A default
+         * no-op: backends without a window have nothing to rename.
+         */
+        default void setTitle(String title) {
+        }
+
+        /**
          * Sets vertical sync live (Chapter 07 §7.5):
          * {@code glfwSwapInterval(1)} on, {@code 0} off. A
          * backend without a window leaves the default: a
@@ -307,6 +315,18 @@ public interface RenderBackend {
      * materials draw with it on, opaque materials with it off.
      */
     void setBlending(boolean enabled);
+
+    /**
+     * Restricts all later draws to the given rectangle, in
+     * framebuffer pixels with y-up from the bottom-left (GL
+     * scissor coordinates — the caller flips from UI space).
+     * The UI renderer uses it so a panel's content cannot spill
+     * onto the panel below (2026-12-07 editor UI review).
+     */
+    void setScissor(int x, int y, int width, int height);
+
+    /** Turns off the scissor rect set by {@link #setScissor}. */
+    void clearScissor();
 
     /**
      * Enables or disables sRGB encoding of the framebuffer

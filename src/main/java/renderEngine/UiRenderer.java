@@ -2,6 +2,7 @@ package renderEngine;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -41,10 +42,13 @@ public final class UiRenderer {
     private final RenderBackend backend;
     private final Set<Integer> warnedMissingGlyphs = new HashSet<>();
     private final Map<TextKey, Integer> textMeshes = new LinkedHashMap<>(16, 0.75f, true);
+    private final Map<String, Integer> imageTextures = new LinkedHashMap<>();
+    private final Set<String> warnedMissingImages = new HashSet<>();
     private SdfFontAtlas atlas;
     private int atlasTexture = -1;
     private int rectProgram = -1;
     private int textProgram = -1;
+    private int imageProgram = -1;
     private int quad = -1;
 
     public UiRenderer(RenderBackend backend) {
@@ -52,9 +56,25 @@ public final class UiRenderer {
     }
 
     /**
+     * How wide {@code text} is at {@code sizePx}, from the font
+     * atlas — the measurement the editor sizes its buttons with.
+     * Loads the atlas (and its texture) on first use, so it needs
+     * a current GL context, like {@link #render}.
+     */
+    public float textWidth(String text, float sizePx) {
+        ensureAtlas();
+        return atlas.textWidth(text, sizePx);
+    }
+
+    /**
      * Draws the whole list over whatever is already in the
      * framebuffer (the scene, in the editor). A no-op for an
      * empty list or a degenerate size.
+     *
+     * <p>Two passes, as before — rects/lines/images first, then
+     * text — and both honour the list's {@code Clip} commands:
+     * the scissor rect is applied per command, in UI coordinates
+     * flipped to GL's y-up, and cleared at the end of the frame.
      */
     public void render(UiDrawList drawList, int width, int height) {
         if (drawList == null || drawList.isEmpty() || width <= 0 || height <= 0) {
@@ -68,11 +88,17 @@ public final class UiRenderer {
         backend.setBlending(true);
         backend.setCullFace(false);
 
+        ClipTracker clip = new ClipTracker(height);
         backend.useProgram(rectProgram);
         backend.setMat4(rectProgram, "uView", Mat4.IDENTITY.toArray());
         backend.setMat4(rectProgram, "uProjection", projection.toArray());
         for (UiDrawList.Command command : drawList.commands()) {
-            if (command instanceof UiDrawList.Rect rect) {
+            if (command instanceof UiDrawList.Clip rect) {
+                clip.set(rect.x(), rect.y(), rect.width(), rect.height());
+            } else if (command instanceof UiDrawList.ClipClear) {
+                clip.clear();
+            } else if (command instanceof UiDrawList.Rect rect) {
+                clip.apply();
                 float[] colour = argbToFloats(rect.argb());
                 // The backend has no vec4 uniform setter, so the
                 // colour is a vec3 and the alpha a separate float.
@@ -94,6 +120,7 @@ public final class UiRenderer {
                 if (length <= 0 || line.thickness() <= 0) {
                     continue;
                 }
+                clip.apply();
                 float angle = (float) Math.toDegrees(Math.atan2(-dy, dx));
                 float[] colour = argbToFloats(line.argb());
                 backend.setVec3(rectProgram, "uColour", colour[0], colour[1], colour[2]);
@@ -107,6 +134,25 @@ public final class UiRenderer {
                                 new scene.Vec3(length, line.thickness(), 1)));
                 backend.setMat4(rectProgram, "uModel", model.toArray());
                 backend.drawMesh(quad);
+            } else if (command instanceof UiDrawList.Image image) {
+                int texture = textureFor(image.imagePath());
+                if (texture < 0) {
+                    continue;
+                }
+                clip.apply();
+                backend.useProgram(imageProgram);
+                backend.setMat4(imageProgram, "uView", Mat4.IDENTITY.toArray());
+                backend.setMat4(imageProgram, "uProjection", projection.toArray());
+                backend.setInt(imageProgram, "uImage", 0);
+                backend.bindTexture(texture, 0);
+                Mat4 model = Mat4.translation(
+                        new scene.Vec3(image.x(), height - image.y() - image.height(), 0))
+                        .multiply(Mat4.scale(new scene.Vec3(image.width(), image.height(), 1)));
+                backend.setMat4(imageProgram, "uModel", model.toArray());
+                backend.drawMesh(quad);
+                backend.useProgram(rectProgram);
+                backend.setMat4(rectProgram, "uView", Mat4.IDENTITY.toArray());
+                backend.setMat4(rectProgram, "uProjection", projection.toArray());
             }
         }
 
@@ -117,16 +163,28 @@ public final class UiRenderer {
         backend.setInt(textProgram, "uFontAtlas", 0);
         backend.bindTexture(atlasTexture, 0);
         for (UiDrawList.Command command : drawList.commands()) {
-            if (command instanceof UiDrawList.Text text) {
+            if (command instanceof UiDrawList.Clip rect) {
+                clip.set(rect.x(), rect.y(), rect.width(), rect.height());
+            } else if (command instanceof UiDrawList.ClipClear) {
+                clip.clear();
+            } else if (command instanceof UiDrawList.Text text) {
                 if (text.text().isBlank()) {
                     continue;
                 }
+                clip.apply();
                 int mesh = meshFor(text.text(), text.sizePx());
                 if (mesh < 0) {
                     continue;
                 }
                 float[] colour = argbToFloats(text.argb());
                 backend.setVec3(textProgram, "uColour", colour[0], colour[1], colour[2]);
+                // The atlas is baked at 42 px: at the 14 px the
+                // UI uses, the fwidth smoothing is 3x too wide
+                // and the text smudges (2026-12-07 editor review).
+                // Scale it by the rendered size, clamped so a
+                // large size never sharpens past the baked edge.
+                backend.setFloat(textProgram, "uSmoothScale",
+                        Math.min(1.0f, Math.max(0.25f, text.sizePx() / 42.0f)));
                 float baselineY = text.y() + text.sizePx() * atlas.ascent() / atlas.lineHeight();
                 Mat4 model = Mat4.translation(
                         new scene.Vec3(text.x(), height - baselineY, 0));
@@ -135,6 +193,7 @@ public final class UiRenderer {
             }
         }
 
+        clip.clear();
         backend.setBlending(false);
         backend.setDepthMask(true);
         backend.setDepthTest(true);
@@ -147,6 +206,10 @@ public final class UiRenderer {
             backend.deleteMesh(mesh);
         }
         textMeshes.clear();
+        for (int texture : imageTextures.values()) {
+            backend.deleteTexture(texture);
+        }
+        imageTextures.clear();
         if (quad >= 0) {
             backend.deleteMesh(quad);
             quad = -1;
@@ -159,11 +222,106 @@ public final class UiRenderer {
             backend.deleteProgram(textProgram);
             textProgram = -1;
         }
+        if (imageProgram >= 0) {
+            backend.deleteProgram(imageProgram);
+            imageProgram = -1;
+        }
         if (atlasTexture >= 0) {
             backend.deleteTexture(atlasTexture);
             atlasTexture = -1;
         }
         atlas = null;
+    }
+
+    /**
+     * The GL texture for an image file, loaded once and cached
+     * by path. Returns -1 (and warns once) when the file cannot
+     * be read — the card then draws its tile colour instead, and
+     * a missing thumbnail never breaks the frame.
+     */
+    private int textureFor(String imagePath) {
+        Integer cached = imageTextures.get(imagePath);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            TextureLoader.LoadedTexture loaded =
+                    TextureLoader.load(Paths.get(imagePath));
+            int texture = backend.uploadTexture(
+                    new RenderBackend.TextureSpec(loaded.width(), loaded.height(), true, true),
+                    loaded.rgba());
+            imageTextures.put(imagePath, texture);
+            return texture;
+        } catch (IOException e) {
+            if (warnedMissingImages.add(imagePath)) {
+                LOG.warn("Cannot load UI image '{}': {}", imagePath, e.getMessage());
+            }
+            imageTextures.put(imagePath, -1);
+            return -1;
+        }
+    }
+
+    /**
+     * The scissor rect in force, in UI coordinates; applying it
+     * flips to GL's y-up and only calls the backend when the
+     * rect actually changed, so a long run of commands in one
+     * panel costs one scissor call.
+     */
+    private final class ClipTracker {
+        private final int height;
+        private float x;
+        private float y;
+        private float width;
+        private float heightRect;
+        private boolean active;
+        private boolean applied;
+        private int lastX;
+        private int lastY;
+        private int lastWidth;
+        private int lastHeight;
+
+        ClipTracker(int height) {
+            this.height = height;
+        }
+
+        void set(float x, float y, float width, float heightRect) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.heightRect = heightRect;
+            this.active = true;
+        }
+
+        void clear() {
+            if (applied) {
+                backend.clearScissor();
+                applied = false;
+            }
+            active = false;
+        }
+
+        void apply() {
+            if (!active) {
+                if (applied) {
+                    backend.clearScissor();
+                    applied = false;
+                }
+                return;
+            }
+            int sx = Math.round(x);
+            int sy = height - Math.round(y + heightRect);
+            int sw = Math.round(width);
+            int sh = Math.round(heightRect);
+            if (applied && sx == lastX && sy == lastY && sw == lastWidth && sh == lastHeight) {
+                return;
+            }
+            backend.setScissor(sx, sy, sw, sh);
+            applied = true;
+            lastX = sx;
+            lastY = sy;
+            lastWidth = sw;
+            lastHeight = sh;
+        }
     }
 
     private int meshFor(String text, float sizePx) {
@@ -225,6 +383,13 @@ public final class UiRenderer {
             int vertex = backend.compileShader(RenderBackend.ShaderStage.VERTEX, loadShader("text.vert"));
             int fragment = backend.compileShader(RenderBackend.ShaderStage.FRAGMENT, loadShader("text.frag"));
             textProgram = backend.linkProgram(vertex, fragment, Map.of(
+                    "aPosition", constants.AttributeList.POSITIONS,
+                    "aUv", constants.AttributeList.UVS));
+        }
+        if (imageProgram < 0) {
+            int vertex = backend.compileShader(RenderBackend.ShaderStage.VERTEX, loadShader("ui.vert"));
+            int fragment = backend.compileShader(RenderBackend.ShaderStage.FRAGMENT, loadShader("image.frag"));
+            imageProgram = backend.linkProgram(vertex, fragment, Map.of(
                     "aPosition", constants.AttributeList.POSITIONS,
                     "aUv", constants.AttributeList.UVS));
         }

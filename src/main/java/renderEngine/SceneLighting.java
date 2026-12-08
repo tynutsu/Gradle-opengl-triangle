@@ -29,8 +29,22 @@ import scene.Vec3;
 final class SceneLighting {
 
     private static final Logger LOG = LoggerFactory.getLogger(SceneLighting.class);
+    /** The game's light-blue sky. The editor overrides both with a darker pair (below). */
     static final Vec3 SKY_ZENITH = new Vec3(0.38f, 0.61f, 0.84f);
     static final Vec3 SKY_HORIZON = new Vec3(0.69f, 0.79f, 0.83f);
+
+    private Vec3 skyZenith = SKY_ZENITH;
+    private Vec3 skyHorizon = SKY_HORIZON;
+
+    /**
+     * Overrides the procedural sky's colours — the editor's
+     * darker background (2026-12-07 editor UI review, finding
+     * 7). The game never calls this and keeps the light sky.
+     */
+    void setSkyColours(Vec3 zenith, Vec3 horizon) {
+        this.skyZenith = zenith;
+        this.skyHorizon = horizon;
+    }
 
     private static final int SHADOW_TEXTURE_UNIT_BASE = 1;
     private static final int IRRADIANCE_TEXTURE_UNIT = 6;
@@ -144,9 +158,9 @@ final class SceneLighting {
                 : 1.0f;
         backend.useProgram(skyProgram);
         backend.setVec3(skyProgram, "uSkyZenith",
-                SKY_ZENITH.x(), SKY_ZENITH.y(), SKY_ZENITH.z());
+                skyZenith.x(), skyZenith.y(), skyZenith.z());
         backend.setVec3(skyProgram, "uSkyHorizon",
-                SKY_HORIZON.x(), SKY_HORIZON.y(), SKY_HORIZON.z());
+                skyHorizon.x(), skyHorizon.y(), skyHorizon.z());
         backend.setVec3(skyProgram, "uSunDirection",
                 sunDirection.x(), sunDirection.y(), sunDirection.z());
         backend.setVec3(skyProgram, "uSunColour", sunColour.x(), sunColour.y(), sunColour.z());

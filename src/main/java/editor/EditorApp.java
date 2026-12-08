@@ -86,11 +86,31 @@ public final class EditorApp {
     private static final float OUTLINER_ROW_HEIGHT = 22;
     private static final int MAX_OUTLINER_ROWS = 200;
     private static final int MAX_BROWSER_ASSETS = 12;
-    /** Outliner row layout: "[M]" icon width, then the eye toggle width, then the name. */
+    /** Outliner row layout: drawn type glyph width, then the eye toggle width, then the name. */
     private static final float ROW_ICON_WIDTH = 28;
-    private static final float ROW_EYE_WIDTH = 18;
+    /** 24, not 18: the eye is a drawn glyph now, and its hit area must cover it with room. */
+    private static final float ROW_EYE_WIDTH = 24;
     /** A browser drag shorter than this is a click, not a drag. */
     private static final float DRAG_MIN_PIXELS = 4;
+
+    /**
+     * The editor's sky: darker than the game's light-blue
+     * gradient, so a white or pale mesh reads against it (the
+     * 2026-12-07 editor UI review, finding 7 — the white
+     * triangle was 9 RGB steps from its background). The game
+     * keeps the light sky; only the editor overrides it.
+     */
+    static final Vec3 EDITOR_SKY_ZENITH = new Vec3(0.10f, 0.13f, 0.19f);
+    static final Vec3 EDITOR_SKY_HORIZON = new Vec3(0.16f, 0.20f, 0.28f);
+    /** The ground grid's extent in metres, either way from the origin. */
+    private static final int GRID_EXTENT = 10;
+    /** The ground grid's line colour; the X/Z axes are the gizmo colours. */
+    private static final int GRID_COLOUR = 0xFF3A4252;
+    /** The axis triad's arm length in pixels, in the viewport's bottom-left corner. */
+    private static final float TRIAD_ARM = 24;
+
+    /** The window title's app half ("Triangle Engine"), so opening a scene can retitle the window. */
+    private static volatile String windowTitleBase = "Triangle Engine";
 
     /** True once the window exists and until it is closed - tests poll this, as with Main. */
     private static volatile boolean displayCreated;
@@ -129,6 +149,19 @@ public final class EditorApp {
         LOGGER.info("Java version: {}", System.getProperty("java.version"));
 
         Path scenePath = scenePathFrom(args);
+        // The scene loads before the window exists, so the
+        // window title can carry it: "Triangle Engine -
+        // Triangle", one product title (2026-12-07 editor UI
+        // review, finding 12 — the old "… - Editor" suffix
+        // duplicated the toolbar's "Editor - …" panel title).
+        final Scene scene;
+        try {
+            scene = new SceneSerializer().load(scenePath);
+        } catch (SceneLoadException e) {
+            throw new IllegalStateException("Cannot load scene " + scenePath + ": " + e.getMessage(), e);
+        }
+        LOGGER.info("Loaded scene '{}' ({} entities) from {}", scene.name(), scene.entityCount(), scenePath);
+
         AssetDatabase database = new AssetDatabase(ASSETS_ROOT);
         HotReloadService hotReload = startHotReload(config, database);
 
@@ -141,9 +174,10 @@ public final class EditorApp {
                 config.audioSettings(), ASSETS_ROOT, Config.USER_PATH);
 
         DesktopGlBackend backend = new DesktopGlBackend();
+        windowTitleBase = config.windowTitle();
         RenderBackend.Context currentContext = backend.createContext(
                 videoSettings.width(), videoSettings.height(),
-                config.windowTitle() + " - Editor", true, videoSettings.vsync());
+                windowTitleBase + " - " + scene.name(), true, videoSettings.vsync());
         context = currentContext;
         displayCreated = true;
         LOGGER.info("OpenGL version: {}", currentContext.versionString());
@@ -189,22 +223,19 @@ public final class EditorApp {
         });
         GlfwInputPoller inputPoller = new GlfwInputPoller(windowHandle);
 
-        final Scene scene;
-        try {
-            scene = new SceneSerializer().load(scenePath);
-        } catch (SceneLoadException e) {
-            throw new IllegalStateException("Cannot load scene " + scenePath + ": " + e.getMessage(), e);
-        }
-        LOGGER.info("Loaded scene '{}' ({} entities) from {}", scene.name(), scene.entityCount(), scenePath);
-
         EditorCamera camera = new EditorCamera();
         camera.fromJson(scene.editorBlock());
+        autoFrameIfNoSavedCamera(camera, scene);
         EditorLayout layout = new EditorLayout();
         EditorSelection selection = new EditorSelection();
         UiContext ui = new UiContext();
 
         PbrRenderer renderer = new PbrRenderer(backend, ASSETS_ROOT);
         wireHotReload(hotReload, renderer);
+        // The editor's darker sky (finding 7): a white or pale
+        // mesh reads against it, where the game's light sky
+        // swallowed the white triangle. The game keeps its sky.
+        renderer.setSkyColours(EDITOR_SKY_ZENITH, EDITOR_SKY_HORIZON);
         renderer.preload(scene);
         // Phase 6 (Issue 16): the video settings apply to the
         // editor's renderer too (§7.10) — the editor renders
@@ -214,6 +245,11 @@ public final class EditorApp {
         // not move the editor's view.
         videoSettings.apply(currentContext, renderer);
         UiRenderer uiRenderer = new UiRenderer(backend);
+        // The UI sizes its buttons from real font metrics, not
+        // the length * 8 estimate — the estimate is only the
+        // fallback for headless tests (2026-12-07 editor UI
+        // review, finding 3).
+        ui.setTextMetrics(uiRenderer::textWidth);
 
         SystemScheduler scheduler = new SystemScheduler();
         scheduler.add(new TransformSystem(), 0);
@@ -393,6 +429,7 @@ public final class EditorApp {
         try {
             Scene next = new SceneSerializer().load(target);
             swapScene(state, selection, camera, renderer, next, target);
+            updateWindowTitle(next);
             state.status = "Opened " + target.getFileName();
             LOGGER.info("Opened scene '{}' from {}", next.name(), target);
         } catch (SceneLoadException e) {
@@ -446,6 +483,7 @@ public final class EditorApp {
         state.hoveredAxis = Gizmo.Axis.NONE;
         camera.reset();
         camera.fromJson(next.editorBlock());
+        autoFrameIfNoSavedCamera(camera, next);
         renderer.preload(next);
         // Phase 4 (Issue 14): a new scene brings its own
         // reverb preset; the previous scene's must not linger.
@@ -1119,10 +1157,13 @@ public final class EditorApp {
         if (state.showControls && state.playMode.isEditing()) {
             ControlsPanel.build(ui, state, regions.viewport(), dtSeconds);
         }
-        // The gizmo is an editing tool: it is not drawn while
-        // playing, or it would float over the game view (the
-        // first play golden caught it spanning the viewport).
+        // The grid, the axis triad and the gizmo are editing
+        // tools: they are not drawn while playing, or they
+        // would float over the game view (the first play golden
+        // caught the gizmo spanning the viewport).
         if (state.playMode.isEditing()) {
+            buildGrid(ui, camera, regions.viewport());
+            buildAxisTriad(ui, camera, regions.viewport());
             buildGizmo(ui, state, selection, camera, regions.viewport());
         }
         if (state.savePrompt != SavePrompt.NONE) {
@@ -1133,16 +1174,136 @@ public final class EditorApp {
             // The tooltip for the widget under the mouse, in a dark
             // chip at the bottom of the viewport.
             UiRect viewport = regions.viewport();
-            float chipWidth = Math.min(viewport.width() - 8, tooltip.length() * 8 + 16);
+            float chipWidth = Math.min(viewport.width() - 8,
+                    ui.textWidth(tooltip, UiContext.TEXT_SIZE) + 16);
             ui.fill(new UiRect(viewport.x() + 4, viewport.bottom() - 26, chipWidth, 22),
                     UiContext.PANEL_TITLE_BG);
             ui.label(tooltip, viewport.x() + 12, viewport.bottom() - 22,
                     UiContext.TEXT_SIZE, UiContext.TEXT);
         }
-        ui.fill(regions.verticalSplitter(), UiContext.SPLITTER_BG);
-        ui.fill(regions.outlinerDetailsSplitter(), UiContext.SPLITTER_BG);
-        ui.fill(regions.browserSplitter(), UiContext.SPLITTER_BG);
+        buildStatusBar(ui, state, camera, regions.statusBar());
+        drawSplitterGrip(ui, regions.verticalSplitter(), true);
+        drawSplitterGrip(ui, regions.outlinerDetailsSplitter(), false);
+        drawSplitterGrip(ui, regions.browserSplitter(), false);
         return ui.endFrame();
+    }
+
+    /**
+     * The status bar along the bottom (2026-12-07 editor UI
+     * review, finding 10): the status message on the left —
+     * "Ready" used to sit stranded and dim at the toolbar's
+     * top-right — and the entity count on the right. It is
+     * always visible, even when the toolbar has no room for
+     * the status.
+     */
+    private static void buildStatusBar(UiContext ui, EditorState state, EditorCamera camera,
+                                       UiRect statusBar) {
+        // No panel: at 22 px tall, a panel's 8 px padding would
+        // leave a 6 px content rect and clip the text away.
+        ui.fill(statusBar, UiContext.PANEL_BG);
+        String status = state.status == null || state.status.isEmpty() ? "Ready" : state.status;
+        ui.label(status, statusBar.x() + 8, statusBar.y() + 4,
+                UiContext.BODY_TEXT_SIZE, UiContext.TEXT_DIM);
+        String count = state.scene.entityCount()
+                + (state.scene.entityCount() == 1 ? " entity" : " entities");
+        float countWidth = ui.textWidth(count, UiContext.BODY_TEXT_SIZE);
+        ui.label(count, statusBar.right() - 8 - countWidth, statusBar.y() + 4,
+                UiContext.BODY_TEXT_SIZE, UiContext.TEXT_DIM);
+    }
+
+    /**
+     * A splitter bar with a visible grip (2026-12-07 editor UI
+     * review, finding 10 — the splitters were undiscoverable):
+     * the bar plus three short lines across it, and a tooltip
+     * naming it, so the mouse-over hint says what it does.
+     */
+    private static void drawSplitterGrip(UiContext ui, UiRect splitter, boolean vertical) {
+        ui.fill(splitter, UiContext.SPLITTER_BG);
+        int gripColour = 0xFF6A7280;
+        if (vertical) {
+            float centreX = splitter.x() + splitter.width() / 2;
+            float centreY = splitter.y() + splitter.height() / 2;
+            for (float offset : new float[]{-14, 0, 14}) {
+                ui.fill(new UiRect(centreX - 1, centreY + offset - 4, 2, 8), gripColour);
+            }
+        } else {
+            float centreX = splitter.x() + splitter.width() / 2;
+            float centreY = splitter.y() + splitter.height() / 2;
+            for (float offset : new float[]{-14, 0, 14}) {
+                ui.fill(new UiRect(centreX + offset - 4, centreY - 1, 8, 2), gripColour);
+            }
+        }
+        ui.tooltip("Drag to resize", splitter);
+    }
+
+    /**
+     * The ground grid (2026-12-07 editor UI review, finding
+     * 7): metre lines on the y = 0 plane, ±10 m, with the X
+     * axis in the gizmo's red and the Z axis in its blue — the
+     * empty viewport had no scale at all. Each line is drawn
+     * in 1 m segments and clipped to the viewport, so a line
+     * running off-screen never draws over the side panels.
+     */
+    private static void buildGrid(UiContext ui, EditorCamera camera, UiRect viewport) {
+        for (int line = -GRID_EXTENT; line <= GRID_EXTENT; line++) {
+            boolean isAxis = line == 0;
+            drawGridLine(ui, camera, viewport,
+                    new Vec3(line, 0, -GRID_EXTENT), new Vec3(line, 0, GRID_EXTENT),
+                    isAxis ? Gizmo.axisColour(Gizmo.Axis.Z) : GRID_COLOUR);
+            drawGridLine(ui, camera, viewport,
+                    new Vec3(-GRID_EXTENT, 0, line), new Vec3(GRID_EXTENT, 0, line),
+                    isAxis ? Gizmo.axisColour(Gizmo.Axis.X) : GRID_COLOUR);
+        }
+    }
+
+    /** One grid line, in 1 m segments so a line that leaves the frame clips cleanly. */
+    private static void drawGridLine(UiContext ui, EditorCamera camera, UiRect viewport,
+                                     Vec3 from, Vec3 to, int colour) {
+        Vec3 step = to.add(from.multiply(-1)).multiply(1.0f / (2 * GRID_EXTENT));
+        Vec3 previous = from;
+        float[] previousScreen = Gizmo.project(previous, camera, viewport);
+        for (int index = 1; index <= 2 * GRID_EXTENT; index++) {
+            Vec3 point = from.add(step.multiply(index));
+            float[] screen = Gizmo.project(point, camera, viewport);
+            if (previousScreen != null && screen != null) {
+                float[] clipped = clipLineToViewport(previousScreen[0], previousScreen[1],
+                        screen[0], screen[1], viewport);
+                if (clipped != null) {
+                    ui.line(clipped[0], clipped[1], clipped[2], clipped[3], 1, colour);
+                }
+            }
+            previousScreen = screen;
+        }
+    }
+
+    /**
+     * The axis triad in the viewport's bottom-left corner: the
+     * camera's X (red), Y (green) and Z (blue) directions as
+     * screen-space arms, so the view orientation is always
+     * readable even when the scene itself is empty.
+     */
+    private static void buildAxisTriad(UiContext ui, EditorCamera camera, UiRect viewport) {
+        float originX = viewport.x() + 28;
+        float originY = viewport.bottom() - 28;
+        Vec3 right = camera.right();
+        Vec3 up = camera.up();
+        for (Gizmo.Axis axis : new Gizmo.Axis[]{Gizmo.Axis.X, Gizmo.Axis.Y, Gizmo.Axis.Z}) {
+            Vec3 direction = Gizmo.axisDirection(axis);
+            float screenX = direction.x() * right.x() + direction.y() * right.y()
+                    + direction.z() * right.z();
+            float screenY = -(direction.x() * up.x() + direction.y() * up.y()
+                    + direction.z() * up.z());
+            float length = (float) Math.sqrt(screenX * screenX + screenY * screenY);
+            if (length < 0.01f) {
+                continue;
+            }
+            float endX = originX + screenX / length * TRIAD_ARM;
+            float endY = originY + screenY / length * TRIAD_ARM;
+            int colour = Gizmo.axisColour(axis);
+            ui.line(originX, originY, endX, endY, 2, colour);
+            ui.label(axis.name(), endX + (screenX >= 0 ? 4 : -10), endY - 7,
+                    UiContext.CAPTION_TEXT_SIZE, colour);
+        }
     }
 
     /** A region disabled while playing: its title and the "Playing - Stop to edit" banner. */
@@ -1153,95 +1314,161 @@ public final class EditorApp {
     }
 
     /**
-     * A toolbar button with its tooltip: draws the button at
-     * (x, y), shows the tooltip on hover, and runs the action
-     * when clicked. Returns the x after the button.
+     * A toolbar button with its tooltip: the width is measured
+     * from the label, never guessed — the old hard-coded widths
+     * were how "Speed" lost its "d" and how the buttons drifted.
+     * Draws the button at (x, y), shows the tooltip on hover,
+     * runs the action when clicked. Returns the x after the
+     * button (2 px gap).
+     *
+     * <p>Padding is 6 px a side, not the panel's 8: at 1024 px
+     * wide the fifteen toolbar controls only just fit, and 8 px
+     * pushed the last one (Controls) off the window.
      */
+    private static final float TOOLBAR_BUTTON_PADDING = 6;
+
     private static float toolbarButton(UiContext ui, String id, String label, String tooltip,
-                                       float x, float y, float width, Runnable action) {
+                                       float x, float y, Runnable action) {
+        float width = ui.textWidth(label, UiContext.TEXT_SIZE) + 2 * TOOLBAR_BUTTON_PADDING;
         UiRect rect = new UiRect(x, y, width, UiContext.ROW_HEIGHT);
         if (ui.button(id, label, rect)) {
             action.run();
         }
         ui.tooltip(tooltip, rect);
-        return x + width + 6;
+        return x + width + 2;
+    }
+
+    /**
+     * A toolbar toggle button (the gizmo modes, the Controls
+     * panel): same measured width, but the active state is a
+     * highlighted background — never "[ ]" brackets in the
+     * label, which changed the label width and shifted every
+     * button after it when toggled (2026-12-07 editor UI
+     * review, finding 5).
+     */
+    private static float toolbarToggleButton(UiContext ui, String id, String label, String tooltip,
+                                            float x, float y, boolean active, Runnable action) {
+        float width = ui.textWidth(label, UiContext.TEXT_SIZE) + 2 * TOOLBAR_BUTTON_PADDING;
+        UiRect rect = new UiRect(x, y, width, UiContext.ROW_HEIGHT);
+        if (ui.toggleButton(id, label, rect, active)) {
+            action.run();
+        }
+        ui.tooltip(tooltip, rect);
+        return x + width + 2;
+    }
+
+    /** A toolbar accent button (Play): the primary action, in the accent colour. */
+    private static float toolbarAccentButton(UiContext ui, String id, String label, String tooltip,
+                                            float x, float y, Runnable action) {
+        float width = ui.textWidth(label, UiContext.TEXT_SIZE) + 2 * TOOLBAR_BUTTON_PADDING;
+        UiRect rect = new UiRect(x, y, width, UiContext.ROW_HEIGHT);
+        if (ui.accentButton(id, label, rect)) {
+            action.run();
+        }
+        ui.tooltip(tooltip, rect);
+        return x + width + 2;
+    }
+
+    /** A 1 px vertical divider between toolbar groups. Returns the x after it. */
+    private static float toolbarSeparator(UiContext ui, float x, float y) {
+        ui.fill(new UiRect(x, y + 2, 1, UiContext.ROW_HEIGHT - 4), UiContext.TEXT_FIELD_BORDER);
+        return x + 6;
     }
 
     /** Play / Pause / Stop while playing or paused; returns the x after the buttons. */
     private static float buildPlayButtons(UiContext ui, EditorState state, EditorCamera camera,
                                           UiRect content, float x) {
         if (state.playMode.isPaused()) {
-            x = toolbarButton(ui, "play-resume", "Play",
-                    "Play (F5) - resume the preview", x, content.y(), 52,
+            x = toolbarAccentButton(ui, "play-resume", "Play",
+                    "Play (F5) - resume the preview", x, content.y(),
                     () -> resumePlay(state));
         } else {
             x = toolbarButton(ui, "play-pause", "Pause",
-                    "Pause - freeze the preview, keep rendering", x, content.y(), 56,
+                    "Pause - freeze the preview, keep rendering", x, content.y(),
                     () -> pausePlay(state));
         }
         return toolbarButton(ui, "play-stop", "Stop",
                 "Stop (Shift-F5) - restore the scene exactly as before Play",
-                x, content.y(), 52, () -> stopPlay(state, camera));
+                x, content.y(), () -> stopPlay(state, camera));
     }
 
+    /**
+     * The toolbar, grouped with separators (2026-12-07 editor
+     * UI review, finding 5 — fifteen identical buttons in one
+     * flat run): File | Add | View | Edit | Gizmo | Snap | Play.
+     * It is a plain panel, no title bar: the old panel's title
+     * bar (24 px) plus padding put the 24 px buttons 8 px out
+     * of the 48 px toolbar (finding 1), and "Editor - …"
+     * duplicated the window title (finding 12). Buttons are
+     * measured, the Speed slider is 170 px, and the status only
+     * draws when it fits — it always shows in the status bar.
+     */
     private static void buildToolbar(UiContext ui, InputSnapshot input, EditorState state,
                                      EditorSelection selection, EditorCamera camera, UiRect toolbar) {
-        UiRect content = ui.panel("toolbar", "Editor - " + state.scene.name()
-                + (state.dirty ? " *" : ""), toolbar);
+        UiRect content = ui.panelPlain("toolbar", toolbar);
         float x = content.x();
+        float y = content.y();
         if (!state.playMode.isEditing()) {
             // Playing: the edit controls are gone — only Play,
             // Pause and Stop act, and the status stays readable.
             x = buildPlayButtons(ui, state, camera, content, x);
-            float statusX = toolbar.right() - 8 - state.status.length() * 8;
-            ui.label(state.status, Math.max(statusX, x + 8), content.y() + 4,
-                    UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+            drawToolbarStatus(ui, state, toolbar, x);
             ui.endPanel();
             return;
         }
         x = toolbarButton(ui, "save", "Save",
                 "Save (Ctrl-S) - write the scene and editor camera to disk",
-                x, content.y(), 56, () -> save(state, camera));
-        x = toolbarButton(ui, "add-cube", "+ Cube",
-                "Add a cube at the camera target", x, content.y(), 56,
+                x, y, () -> save(state, camera));
+        x = toolbarSeparator(ui, x, y);
+        x = toolbarButton(ui, "add-cube", "Cube",
+                "Add a cube at the camera target", x, y,
                 () -> addPrimitive(state, selection, camera, "primitive:cube", "Cube"));
-        x = toolbarButton(ui, "add-sphere", "+ Sphere",
-                "Add a sphere at the camera target", x, content.y(), 68,
+        x = toolbarButton(ui, "add-sphere", "Sphere",
+                "Add a sphere at the camera target", x, y,
                 () -> addPrimitive(state, selection, camera, "primitive:sphere", "Sphere"));
-        x = toolbarButton(ui, "add-light", "+ Light",
-                "Add a point light above the camera target", x, content.y(), 56,
+        x = toolbarButton(ui, "add-light", "Light",
+                "Add a point light above the camera target", x, y,
                 () -> addLight(state, selection, camera));
-        x = toolbarButton(ui, "add-empty", "+ Empty",
+        x = toolbarButton(ui, "add-empty", "Empty",
                 "Add an empty entity - name it PlayerStart for the spawn point",
-                x, content.y(), 60, () -> addEmpty(state, selection, camera));
+                x, y, () -> addEmpty(state, selection, camera));
+        x = toolbarSeparator(ui, x, y);
         x = toolbarButton(ui, "ortho", camera.orthographic() ? "Ortho" : "Persp",
-                "Toggle perspective / orthographic view", x, content.y(), 56, () -> {
+                "Perspective view - click for Orthographic (or the other way round)",
+                x, y, () -> {
                     camera.setOrthographic(!camera.orthographic());
                     state.status = camera.orthographic() ? "Orthographic view" : "Perspective view";
                 });
+        // 170 px, the review's lower bound: the old 100 px slot
+        // gave "Speed" 40 px for a 42 px label and sliced the
+        // "d" in half. The label is measured now, the track has
+        // a border, and the value reads as "1x" beside it.
         float speed = ui.slider("camera-speed", "Speed", camera.speed(),
                 EditorCamera.MIN_SPEED, EditorCamera.MAX_SPEED,
-                new UiRect(x, content.y(), 100, UiContext.ROW_HEIGHT));
+                new UiRect(x, y, 170, UiContext.ROW_HEIGHT));
         camera.setSpeed(speed);
-        x += 100 + 6;
+        x += 170 + 2;
+        x = toolbarSeparator(ui, x, y);
         x = toolbarButton(ui, "undo", "Undo", "Undo (Ctrl-Z)",
-                x, content.y(), 52, () -> undo(state, selection));
+                x, y, () -> undo(state, selection));
         x = toolbarButton(ui, "redo", "Redo", "Redo (Ctrl-Y)",
-                x, content.y(), 52, () -> redo(state, selection));
+                x, y, () -> redo(state, selection));
+        x = toolbarSeparator(ui, x, y);
+        // Segmented gizmo modes: one group, the active mode
+        // highlighted, no brackets (see toolbarToggleButton).
         for (Gizmo.Mode mode : Gizmo.Mode.values()) {
             String label = switch (mode) {
-                case TRANSLATE -> state.gizmoMode == mode ? "[Move]" : "Move";
-                case ROTATE -> state.gizmoMode == mode ? "[Rotate]" : "Rotate";
-                case SCALE -> state.gizmoMode == mode ? "[Scale]" : "Scale";
+                case TRANSLATE -> "Move";
+                case ROTATE -> "Rotate";
+                case SCALE -> "Scale";
             };
             String tooltip = switch (mode) {
                 case TRANSLATE -> "Move gizmo (W) - drag an axis to move along it";
                 case ROTATE -> "Rotate gizmo (E) - drag a ring to rotate around it";
                 case SCALE -> "Scale gizmo (R) - drag an axis to scale along it";
             };
-            float width = mode == Gizmo.Mode.ROTATE ? 62 : 56;
-            x = toolbarButton(ui, "gizmo-" + mode.name().toLowerCase(), label, tooltip,
-                    x, content.y(), width, () -> {
+            x = toolbarToggleButton(ui, "gizmo-" + mode.name().toLowerCase(), label, tooltip,
+                    x, y, state.gizmoMode == mode, () -> {
                         state.gizmoMode = mode;
                         state.status = switch (mode) {
                             case TRANSLATE -> "Move gizmo (W)";
@@ -1250,8 +1477,9 @@ public final class EditorApp {
                         };
                     });
         }
+        x = toolbarSeparator(ui, x, y);
         x = toolbarButton(ui, "snap", "Snap " + formatSnap(state.snapStep),
-                "Grid snap step - hold Ctrl while dragging to snap", x, content.y(), 82, () -> {
+                "Grid snap step - hold Ctrl while dragging to snap", x, y, () -> {
                     state.snapStep = nextSnapStep(state.snapStep);
                     state.status = "Grid snap " + formatSnap(state.snapStep)
                             + " (hold Ctrl while dragging)";
@@ -1259,26 +1487,42 @@ public final class EditorApp {
         if (state.recoveryAvailable) {
             x = toolbarButton(ui, "restore-autosave", "Restore autosave",
                     "Restore the autosave - the scene file is untouched until you save",
-                    x, content.y(), 130, () -> state.pendingRecovery = true);
+                    x, y, () -> state.pendingRecovery = true);
         }
+        x = toolbarSeparator(ui, x, y);
         // Play (Issue 13): the preview, not the disabled label
         // Issue 11 left here. F5 does the same from the keyboard.
         // Phase 5 (Issue 15): Play walks from the player start
         // (WASD + mouse, or the left stick); Esc pauses.
-        x = toolbarButton(ui, "play", "Play",
+        x = toolbarAccentButton(ui, "play", "Play",
                 "Play (F5) - play the game from the player start. WASD to walk, mouse to look, Esc pauses.",
-                x, content.y(), 52, () -> startPlay(state));
+                x, y, () -> startPlay(state));
         // Phase 5 (Issue 15): the Controls panel — remapping,
         // profiles, sensitivity, dead zones, calibration.
-        x = toolbarButton(ui, "controls", state.showControls ? "[Controls]" : "Controls",
+        x = toolbarToggleButton(ui, "controls", "Controls",
                 "Controls - rebind actions, switch profiles, calibrate the controller",
-                x, content.y(), 76, () -> state.showControls = !state.showControls);
-        // Right-aligned status; long messages run off the right
-        // edge rather than over the buttons.
-        float statusX = toolbar.right() - 8 - state.status.length() * 8;
-        ui.label(state.status, Math.max(statusX, x + 8), content.y() + 4,
-                UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+                x, y, state.showControls, () -> state.showControls = !state.showControls);
+        drawToolbarStatus(ui, state, toolbar, x);
         ui.endPanel();
+    }
+
+    /**
+     * The right-aligned status in the toolbar, drawn only when
+     * it fits after the buttons — at 1024 px wide the buttons
+     * fill the toolbar, and the old code drew the status over
+     * them. The status bar always shows it, so nothing is lost.
+     */
+    private static void drawToolbarStatus(UiContext ui, EditorState state, UiRect toolbar, float x) {
+        if (state.status == null || state.status.isEmpty()) {
+            return;
+        }
+        float statusWidth = ui.textWidth(state.status, UiContext.TEXT_SIZE);
+        float statusX = toolbar.right() - 8 - statusWidth;
+        if (statusX < x + 8) {
+            return;
+        }
+        ui.label(state.status, statusX, toolbar.y() + (toolbar.height() - UiContext.TEXT_SIZE) / 2,
+                UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
     }
 
     private static String formatSnap(float step) {
@@ -1298,7 +1542,7 @@ public final class EditorApp {
     private static void buildOutliner(UiContext ui, EditorState state,
                                       EditorSelection selection, UiRect outliner) {
         UiRect content = ui.panel("outliner", "Outliner", outliner);
-        state.query = ui.textField("outliner-search", state.query,
+        state.query = ui.textField("outliner-search", state.query, "Search outliner...",
                 new UiRect(content.x(), content.y(), content.width(), UiContext.ROW_HEIGHT));
         UiRect rowsRect = outlinerRowsRect(outliner);
         List<OutlinerModel.Row> rows = OutlinerModel.rows(state.scene, state.query);
@@ -1317,6 +1561,16 @@ public final class EditorApp {
                     rowsRect.x(), rowsRect.y() + shown * OUTLINER_ROW_HEIGHT,
                     UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
         }
+        if (rows.isEmpty()) {
+            // An empty panel says why it is empty (2026-12-07
+            // editor UI review, finding 9): a scene with no
+            // entities, or a search that matched nothing.
+            String hint = state.scene.entityCount() == 0
+                    ? "No entities yet - add one from the toolbar"
+                    : "No entities match '" + state.query + "'";
+            ui.label(hint, rowsRect.x(), rowsRect.y(),
+                    UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
+        }
         ui.endPanel();
     }
 
@@ -1328,18 +1582,30 @@ public final class EditorApp {
         }
         float indent = row.depth() * 16;
         float x = rowRect.x() + indent;
-        String icon = switch (row.type()) {
-            case MESH -> "[M]";
-            case LIGHT -> "[L]";
-            case CAMERA -> "[C]";
-            case EMPTY -> "[ ]";
-        };
-        // Icon, eye and name at fixed offsets, so the eye toggle's
-        // hit area in handleOutlinerInput lands on the drawn eye.
-        ui.label(icon, x, rowRect.y() + 3);
+        float centreY = rowRect.y() + OUTLINER_ROW_HEIGHT / 2;
+        // Drawn type glyphs, not "[M] o" text (2026-12-07
+        // editor UI review, finding 6): a triangle for a mesh,
+        // a diamond for a light, a square for a camera or an
+        // empty — with a tooltip naming the type. The eye is a
+        // filled dot when visible, a slashed square when hidden.
+        // Glyph, eye and name sit at fixed offsets, so the eye
+        // toggle's hit area in handleOutlinerInput lands on the
+        // drawn eye (ROW_EYE_WIDTH is the 24 px hit area).
+        float glyphCentreX = x + ROW_ICON_WIDTH / 2;
+        switch (row.type()) {
+            case MESH -> ui.drawTriangleGlyph(glyphCentreX, centreY, 5, UiContext.TEXT);
+            case LIGHT -> ui.drawDiamondGlyph(glyphCentreX, centreY, 5, UiContext.TEXT);
+            case CAMERA, EMPTY -> ui.drawSquareGlyph(glyphCentreX, centreY, 5, UiContext.TEXT);
+        }
+        ui.tooltip(switch (row.type()) {
+            case MESH -> "Mesh";
+            case LIGHT -> "Light";
+            case CAMERA -> "Camera";
+            case EMPTY -> "Empty";
+        }, new UiRect(x, rowRect.y(), ROW_ICON_WIDTH, OUTLINER_ROW_HEIGHT));
         if (row.type() == OutlinerModel.EntityType.MESH) {
-            ui.label(row.visible() ? "o" : "x", x + ROW_ICON_WIDTH, rowRect.y() + 3,
-                    UiContext.TEXT_SIZE, row.visible() ? UiContext.TEXT : UiContext.TEXT_DIM);
+            ui.drawVisibilityGlyph(x + ROW_ICON_WIDTH + ROW_EYE_WIDTH / 2, centreY, 6,
+                    row.visible(), row.visible() ? UiContext.TEXT : UiContext.TEXT_DIM);
         }
         String warning = row.warning() ? " !" : "";
         String dragMark = row.entity().equals(dragEntity) ? " ~" : "";
@@ -1349,51 +1615,77 @@ public final class EditorApp {
 
     private static void buildViewportOverlay(UiContext ui, EditorState state,
                                              EditorCamera camera, UiRect viewport) {
-        // A dark chip behind the lines: grey text on the
-        // light sky was barely readable in the first golden.
-        // Playing adds a third line, and the interact prompt
-        // a fourth, so the chip grows.
-        ui.fill(new UiRect(viewport.x() + 4, viewport.y() + 4, 430,
-                        state.playMode.isEditing() ? 46
-                                : state.playMode.isPlaying() && state.hudPrompt != null ? 86 : 66),
-                UiContext.PANEL_TITLE_BG);
-        ui.label(state.scene.name() + " - " + state.scene.entityCount() + " entities",
-                viewport.x() + 8, viewport.y() + 6, UiContext.TEXT_SIZE, UiContext.TEXT);
+        // A dark chip behind the lines, sized to the longest
+        // line — the old fixed 430 px chip was wider than its
+        // text and sat on top of the toolbar's spill (2026-12-07
+        // editor UI review, finding 1). Playing adds a third
+        // line, and the interact prompt a fourth, so the chip
+        // grows. The chip starts 8 px below the toolbar, never
+        // touching it.
+        String firstLine = state.scene.name() + " - " + state.scene.entityCount()
+                + (state.scene.entityCount() == 1 ? " entity" : " entities");
         String mode = camera.orthographic() ? "Orthographic" : "Perspective";
         String gizmo = switch (state.gizmoMode) {
             case TRANSLATE -> "Move";
             case ROTATE -> "Rotate";
             case SCALE -> "Scale";
         };
-        // Speed and snap live in the toolbar already; the overlay
-        // carries the mode and the undo/redo labels instead.
+        // Empty undo/redo stacks show nothing (finding 16):
+        // "Undo: - Redo: -" is noise, not information.
         String undoLabel = state.undoStack.undoLabel();
         String redoLabel = state.undoStack.redoLabel();
-        String line = mode + "  |  " + gizmo
-                + "  |  Undo: " + (undoLabel.isEmpty() ? "-" : truncate(undoLabel, 16))
-                + "  Redo: " + (redoLabel.isEmpty() ? "-" : truncate(redoLabel, 16));
-        ui.label(line, viewport.x() + 8, viewport.y() + 26, UiContext.TEXT_SIZE, UiContext.TEXT);
+        String secondLine = mode + "  |  " + gizmo;
+        if (!undoLabel.isEmpty()) {
+            secondLine += "  |  Undo: " + truncate(undoLabel, 16);
+        }
+        if (!redoLabel.isEmpty()) {
+            secondLine += "  |  Redo: " + truncate(redoLabel, 16);
+        }
+        String playLine = null;
+        String promptLine = null;
         if (!state.playMode.isEditing()) {
+            playLine = state.playMode.isPaused()
+                    ? "Paused - F5 resumes, Shift-F5 stops"
+                    : "Playing - WASD walks, mouse looks, Esc pauses - Shift-F5 stops";
+            if (state.hudPrompt != null && state.playMode.isPlaying()) {
+                promptLine = state.hudPrompt.promptFor(InputAction.INTERACT);
+            }
+        }
+        float chipWidth = Math.max(ui.textWidth(firstLine, UiContext.TEXT_SIZE),
+                ui.textWidth(secondLine, UiContext.TEXT_SIZE));
+        if (playLine != null) {
+            chipWidth = Math.max(chipWidth, ui.textWidth(playLine, UiContext.TEXT_SIZE));
+        }
+        if (promptLine != null) {
+            chipWidth = Math.max(chipWidth, ui.textWidth(promptLine, UiContext.TEXT_SIZE));
+        }
+        int lines = promptLine != null ? 4 : playLine != null ? 3 : 2;
+        ui.fill(new UiRect(viewport.x() + 4, viewport.y() + 8, chipWidth + 16, lines * 20 + 6),
+                UiContext.PANEL_TITLE_BG);
+        ui.label(firstLine, viewport.x() + 12, viewport.y() + 10,
+                UiContext.TEXT_SIZE, UiContext.TEXT);
+        ui.label(secondLine, viewport.x() + 12, viewport.y() + 30,
+                UiContext.TEXT_SIZE, UiContext.TEXT);
+        if (playLine != null) {
             // The Play scope, where the player can see it.
             // Phase 5 (Issue 15): Play walks now — the camera
             // follows the player controller — and the interact
             // prompt follows the current binding, so a remap
             // shows up here immediately.
-            String playLine = state.playMode.isPaused()
-                    ? "Paused - F5 resumes, Shift-F5 stops"
-                    : "Playing - WASD walks, mouse looks, Esc pauses - Shift-F5 stops";
-            ui.label(playLine, viewport.x() + 8, viewport.y() + 46,
+            ui.label(playLine, viewport.x() + 12, viewport.y() + 50,
                     UiContext.TEXT_SIZE, UiContext.TEXT);
-            if (state.hudPrompt != null && state.playMode.isPlaying()) {
-                ui.label(state.hudPrompt.promptFor(InputAction.INTERACT),
-                        viewport.x() + 8, viewport.y() + 66,
+            if (promptLine != null) {
+                ui.label(promptLine, viewport.x() + 12, viewport.y() + 70,
                         UiContext.TEXT_SIZE, UiContext.TEXT_DIM);
             }
         }
     }
 
     private static String truncate(String text, int maxLength) {
-        return text.length() <= maxLength ? text : text.substring(0, maxLength - 1) + "…";
+        // ASCII "...": the SDF atlas has no U+2026 ellipsis —
+        // it rendered as a missing-glyph box (2026-12-07 editor
+        // UI review, finding 15).
+        return text.length() <= maxLength ? text : text.substring(0, maxLength - 3) + "...";
     }
 
     /** The gizmo: axes in world space, drawn as screen-space lines over the viewport. */
@@ -1420,7 +1712,13 @@ public final class EditorApp {
                 continue;
             }
             int colour = axis == hovered ? Gizmo.AXIS_HOVER_COLOUR : Gizmo.axisColour(axis);
-            ui.line(pivotScreen[0], pivotScreen[1], endScreen[0], endScreen[1], 3, colour);
+            // Clipped to the viewport like the grid: an axis
+            // running off-screen must not draw over the panels.
+            float[] clipped = clipLineToViewport(pivotScreen[0], pivotScreen[1],
+                    endScreen[0], endScreen[1], viewport);
+            if (clipped != null) {
+                ui.line(clipped[0], clipped[1], clipped[2], clipped[3], 3, colour);
+            }
             ui.label(axis.name(), endScreen[0] + 4, endScreen[1] - 7,
                     UiContext.TEXT_SIZE, colour);
             if (state.gizmoMode == Gizmo.Mode.SCALE) {
@@ -1463,7 +1761,11 @@ public final class EditorApp {
                     continue;
                 }
                 if (previous != null) {
-                    ui.line(previous[0], previous[1], screen[0], screen[1], 2, colour);
+                    float[] clipped = clipLineToViewport(previous[0], previous[1],
+                            screen[0], screen[1], viewport);
+                    if (clipped != null) {
+                        ui.line(clipped[0], clipped[1], clipped[2], clipped[3], 2, colour);
+                    }
                 }
                 previous = screen;
             }
@@ -1549,6 +1851,83 @@ public final class EditorApp {
             return -1;
         }
         return (int) ((mouseY - rowsRect.y()) / OUTLINER_ROW_HEIGHT);
+    }
+
+    /** Retitles the window for the open scene ("Triangle Engine - Triangle"). */
+    private static void updateWindowTitle(Scene scene) {
+        RenderBackend.Context current = context;
+        if (current != null) {
+            current.setTitle(windowTitleBase + " - " + scene.name());
+        }
+    }
+
+    /**
+     * Frames the whole scene when it carries no saved editor
+     * camera — a scene opened for the first time (the default
+     * triangle scene has no sidecar) starts with its content
+     * visible instead of a default view that may miss it
+     * (2026-12-07 editor UI review, finding 7: the viewport
+     * looked empty because the triangle filled a few pixels).
+     * The scene fills ~30% of the viewport height: focus() at
+     * the bounds radius would fill ~42%, so the radius is
+     * scaled by 1.4. A scene with a saved camera is left
+     * exactly as its author left it, and a scene with no mesh
+     * bounds keeps the default view.
+     */
+    private static void autoFrameIfNoSavedCamera(EditorCamera camera, Scene scene) {
+        if (scene.editorBlock() != null && scene.editorBlock().has("camera")) {
+            return;
+        }
+        renderEngine.Mesh.Bounds union = null;
+        for (Entity entity : scene.entities()) {
+            renderEngine.Mesh.Bounds bounds = EditorPicker.worldBounds(entity, scene);
+            if (bounds == null) {
+                continue;
+            }
+            union = union == null ? bounds : unionOf(union, bounds);
+        }
+        if (union == null) {
+            return;
+        }
+        Vec3 centre = union.center();
+        Vec3 size = union.size();
+        float radius = (float) Math.sqrt(size.x() * size.x() + size.y() * size.y()
+                + size.z() * size.z()) / 2;
+        camera.focus(centre, Math.max(0.5f, radius) * 1.4f);
+    }
+
+    /**
+     * Clips a line segment to a rect (Liang-Barsky): the ground
+     * grid and the gizmo are projected from world space, so
+     * their ends can fall outside the viewport — unclipped they
+     * would draw over the side panels. Returns the clipped
+     * endpoints, or null when the segment misses the rect.
+     */
+    static float[] clipLineToViewport(float x1, float y1, float x2, float y2, UiRect rect) {
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float t0 = 0;
+        float t1 = 1;
+        float[] p = {-dx, dx, -dy, dy};
+        float[] q = {x1 - rect.x(), rect.right() - x1, y1 - rect.y(), rect.bottom() - y1};
+        for (int index = 0; index < 4; index++) {
+            if (p[index] == 0) {
+                if (q[index] < 0) {
+                    return null;
+                }
+            } else {
+                float t = q[index] / p[index];
+                if (p[index] < 0) {
+                    t0 = Math.max(t0, t);
+                } else {
+                    t1 = Math.min(t1, t);
+                }
+            }
+        }
+        if (t0 > t1) {
+            return null;
+        }
+        return new float[]{x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy};
     }
 
     private static void focusSelection(EditorCamera camera, EditorSelection selection, Scene scene) {

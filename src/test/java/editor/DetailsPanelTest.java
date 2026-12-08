@@ -27,9 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * multi-select edit does not land, undo, or redo exactly.
  *
  * <p>Rects at 1024x576 (details panel 220 high, content
- * x=752 y=248 w=264): Name field (812,248,196,24); Transform
- * header y=272; Position row y=296, X field (842,296,54,24);
- * MeshRenderer header y=368.
+ * x=752 y=226 w=264 — the status bar moved the middle row up
+ * 22px): Name field (812,226,196,24); Transform header y=250;
+ * Position row y=274, X field (842,274,54,24); MeshRenderer
+ * header y=346.
  */
 @Tag("integration")
 public class DetailsPanelTest {
@@ -121,7 +122,7 @@ public class DetailsPanelTest {
         harness.idle();
 
         // Drag Position X +10px at step 0.1: +1.0.
-        harness.drag(869, 308, 879, 308);
+        harness.drag(869, 286, 879, 286);
         assertEquals(2.0f, scene.getComponent(cube, Transform.class).position().x(), 0.001f);
         assertTrue(harness.state.dirty);
         assertEquals(1, harness.state.undoStack.depth(),
@@ -141,7 +142,7 @@ public class DetailsPanelTest {
         harness.selection.select(cube);
         harness.idle();
 
-        harness.click(900, 260);
+        harness.click(900, 238);
         for (int index = 0; index < 4; index++) {
             harness.frame(key("BACKSPACE"));
         }
@@ -164,7 +165,7 @@ public class DetailsPanelTest {
         harness.idle();
 
         // Click Position X without dragging: it becomes a text edit.
-        harness.click(869, 308);
+        harness.click(869, 286);
         harness.frame(key("BACKSPACE"));
         harness.frame(typed("abc"));
         harness.frame(key("ENTER"));
@@ -184,7 +185,7 @@ public class DetailsPanelTest {
         harness.idle();
 
         assertTrue(harness.state.collapsedSections.contains("MeshRenderer"));
-        harness.click(800, 380);
+        harness.click(800, 358);
         assertFalse(harness.state.collapsedSections.contains("MeshRenderer"));
     }
 
@@ -200,8 +201,8 @@ public class DetailsPanelTest {
         harness.selection.add(second);
         harness.idle();
 
-        // The multi-select position.X row is the first row, y=296.
-        harness.drag(900, 308, 910, 308);
+        // The multi-select position.X row is the first row, y=274.
+        harness.drag(900, 286, 910, 286);
         assertEquals(2.0f, scene.getComponent(first, Transform.class).position().x(), 0.001f);
         assertEquals(2.0f, scene.getComponent(second, Transform.class).position().x(), 0.001f);
         assertEquals(1, harness.state.undoStack.depth(),
