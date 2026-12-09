@@ -85,6 +85,13 @@ test {
 // AWT keeps the suite runnable on machines without the X11 client
 // libraries (e.g. libXtst) that the AWT native libraries need.
 tasks.withType(Test).configureEach {
+    // Mockito's inline mock maker loads an agent that appends to the
+    // bootstrap classpath, which makes the test JVM print
+    // "OpenJDK 64-Bit Server VM warning: Sharing is only supported for
+    // boot loader classes because bootstrap classpath has been
+    // appended" on every run. Class data sharing buys nothing in a
+    // short-lived test JVM, so disable it and silence the warning.
+    jvmArgs '-Xshare:off'
     systemProperty 'java.awt.headless', 'true'
     // Forwarded so the golden tests' documented regeneration works:
     // ./gradlew testVisual -DupdateGolden=true stores the rendered
