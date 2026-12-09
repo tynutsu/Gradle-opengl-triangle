@@ -1250,9 +1250,9 @@ If an item is not listed, it is out of scope.
 ### Definition of Done
 
 - [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [x] Tests named in Test / Verification pass on a clean checkout
+- [x] Docs updated (`docs/…` / ADR if a decision was taken); no changelog convention exists in this repository
+- [x] No regression: all previously-green tests still pass
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
