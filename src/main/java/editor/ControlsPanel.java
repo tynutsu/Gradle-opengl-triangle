@@ -15,8 +15,8 @@ import input.KeyNameProviders;
 import input.ProfileStore;
 import input.RemappingSession;
 import input.ResponseCurve;
-import ui.minimal.UiContext;
-import ui.minimal.UiRect;
+import ui.UiContext;
+import ui.UiRect;
 
 import java.io.IOException;
 import java.nio.file.Path;

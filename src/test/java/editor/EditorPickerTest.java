@@ -10,7 +10,7 @@ import scene.SystemScheduler;
 import scene.Transform;
 import scene.TransformSystem;
 import scene.Vec3;
-import ui.minimal.UiRect;
+import ui.UiRect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;

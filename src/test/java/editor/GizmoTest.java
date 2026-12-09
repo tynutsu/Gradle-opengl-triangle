@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import scene.Entity;
 import scene.Transform;
 import scene.Vec3;
-import ui.minimal.UiRect;
+import ui.UiRect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;

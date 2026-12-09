@@ -1,4 +1,4 @@
-package ui.minimal;
+package ui;
 
 /**
  * How wide a string is, in pixels, at a given text size — the

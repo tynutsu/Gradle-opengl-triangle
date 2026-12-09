@@ -1,6 +1,6 @@
 package editor;
 
-import ui.minimal.UiRect;
+import ui.UiRect;
 
 /**
  * The editor's five-region layout (Chapter 04 §4.2a), modelled on

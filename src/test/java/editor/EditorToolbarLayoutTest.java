@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 
 import scene.Scene;
 import scene.SceneSerializer;
-import ui.minimal.UiContext;
-import ui.minimal.UiDrawList;
+import ui.UiContext;
+import ui.UiDrawList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;

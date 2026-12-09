@@ -175,6 +175,14 @@ public final class VideoSettings {
 
     /** Copy constructor. */
     public VideoSettings(VideoSettings other) {
+        copyFrom(other);
+    }
+
+    /** Copies every field from another settings object (Issue 17: the settings screen's Apply). */
+    public void copyFrom(VideoSettings other) {
+        if (other == null) {
+            throw new IllegalArgumentException("Cannot copy video settings from null");
+        }
         this.width = other.width;
         this.height = other.height;
         this.displayMode = other.displayMode;

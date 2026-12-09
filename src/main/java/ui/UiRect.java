@@ -1,4 +1,4 @@
-package ui.minimal;
+package ui;
 
 /**
  * A rectangle in UI space: pixels, origin at the top-left of the

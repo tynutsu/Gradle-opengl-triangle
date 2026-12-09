@@ -24,8 +24,8 @@ import scene.SpriteRenderer;
 import scene.SystemScheduler;
 import scene.Transform;
 import scene.Vec3;
-import ui.minimal.UiContext;
-import ui.minimal.UiRect;
+import ui.UiContext;
+import ui.UiRect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

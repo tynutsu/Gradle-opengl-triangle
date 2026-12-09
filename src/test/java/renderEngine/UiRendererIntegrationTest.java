@@ -10,9 +10,9 @@ import org.lwjgl.BufferUtils;
 
 import core.render.DesktopGlBackend;
 import core.render.RenderBackend;
-import ui.minimal.UiContext;
-import ui.minimal.UiDrawList;
-import ui.minimal.UiRect;
+import ui.UiContext;
+import ui.UiDrawList;
+import ui.UiRect;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;

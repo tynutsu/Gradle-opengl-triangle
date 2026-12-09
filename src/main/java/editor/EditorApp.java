@@ -45,10 +45,11 @@ import scene.SystemScheduler;
 import scene.Transform;
 import scene.TransformSystem;
 import scene.Vec3;
-import ui.minimal.UiContext;
-import ui.minimal.UiDrawList;
-import ui.minimal.UiInput;
-import ui.minimal.UiRect;
+import ui.Theme;
+import ui.UiContext;
+import ui.UiDrawList;
+import ui.UiInput;
+import ui.UiRect;
 
 /**
  * The editor application (Chapter 04): the same program, launched
@@ -250,6 +251,10 @@ public final class EditorApp {
         // fallback for headless tests (2026-12-07 editor UI
         // review, finding 3).
         ui.setTextMetrics(uiRenderer::textWidth);
+        // Chapter 08 (Issue 17): the editor reads the dark
+        // theme variant; the widgets take their colours and
+        // sizes from it, never from literals.
+        ui.setTheme(Theme.load(Paths.get("assets", "ui", "theme-dark.json")));
 
         SystemScheduler scheduler = new SystemScheduler();
         scheduler.add(new TransformSystem(), 0);

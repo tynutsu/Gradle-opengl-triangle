@@ -13,8 +13,8 @@ import scene.MeshRenderer;
 import scene.SpriteRenderer;
 import scene.Transform;
 import scene.Vec3;
-import ui.minimal.UiContext;
-import ui.minimal.UiRect;
+import ui.UiContext;
+import ui.UiRect;
 
 /**
  * The content browser (Chapter 04 §4.4): a grid of asset cards

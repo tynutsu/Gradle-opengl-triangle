@@ -8,7 +8,7 @@ import scene.Entity;
 import scene.Mat4;
 import scene.Transform;
 import scene.Vec3;
-import ui.minimal.UiRect;
+import ui.UiRect;
 
 /**
  * The editor gizmo (Chapter 04 §4.3): translate (arrows), rotate
