@@ -58,6 +58,8 @@ public final class PlayerController {
     public static final float MAX_PITCH_DEGREES = 89.0f;
     /** Distance walked between footstep events, in metres. */
     public static final float STEP_DISTANCE = 1.6f;
+    /** Head-bob amplitude in metres (Chapter 15 §15.3): a tiny, optional bob, off by default. */
+    public static final float HEAD_BOB_AMPLITUDE = 0.02f;
 
     /** Fired once per footstep, at the player's position. */
     public interface StepListener {
@@ -74,10 +76,39 @@ public final class PlayerController {
     private Entity driveEntity;
     private Camera driveCamera = Camera.DEFAULT;
     private StepListener stepListener;
+    private boolean headBobEnabled;
+    private float totalDistanceWalked;
+    private float bobAmount;
 
     /** The eye position. */
     public Vec3 position() {
         return position;
+    }
+
+    /**
+     * The eye position with head bob applied (Chapter 15 §15.3):
+     * the bob rides on the eye, never on the feet — the physics
+     * position ({@link #position()}) stays the ground truth, so
+     * the bob can never move the player or accumulate error.
+     * With bob off (the default) this is exactly
+     * {@link #position()}.
+     */
+    public Vec3 eyePosition() {
+        if (!headBobEnabled || bobAmount <= 0) {
+            return position;
+        }
+        float phase = (float) (Math.PI * 2 * totalDistanceWalked / STEP_DISTANCE);
+        return position.add(new Vec3(0, HEAD_BOB_AMPLITUDE * (float) Math.sin(phase) * bobAmount, 0));
+    }
+
+    /** Enables or disables head bob. Off by default: bob is a motion-sickness trigger (Chapter 15 §15.3). */
+    public void setHeadBobEnabled(boolean enabled) {
+        headBobEnabled = enabled;
+    }
+
+    /** True when head bob is enabled. */
+    public boolean headBobEnabled() {
+        return headBobEnabled;
     }
 
     /** The yaw in radians (0 faces −Z; turning right decreases it). */
@@ -189,6 +220,8 @@ public final class PlayerController {
         grounded = eyePosition.y() <= EYE_HEIGHT;
         coyoteRemainingSeconds = 0;
         distanceSinceStep = 0;
+        totalDistanceWalked = 0;
+        bobAmount = 0;
     }
 
     /**
@@ -198,14 +231,39 @@ public final class PlayerController {
      * entity's transform is written when a scene is
      * attached; without one the pose is still tracked (the
      * unit tests drive it that way).
+     *
+     * <p>The frame is split so the camera director can honour
+     * the transition rule (Chapter 15 §15.4a): look stays
+     * live while blending, movement does not. {@link #updateLook}
+     * applies the look delta; {@link #updateMovement} applies
+     * the rest and writes the drive entity.
      */
     public void update(InputManager input, float deltaSeconds, Scene scene) {
-        Vec2 look = input.lookDelta();
-        yawRadians -= look.x();
-        pitchRadians -= look.y();
+        updateLook(input.lookDelta());
+        updateMovement(input, deltaSeconds, scene);
+    }
+
+    /**
+     * Applies one frame of look input: yaw from the look
+     * delta's x, pitch from its y, clamped to ±89° (Chapter 15
+     * §15.3 — looking straight up/down flips the view, so the
+     * clamp is a named rule, not a tuning accident).
+     */
+    public void updateLook(Vec2 lookDelta) {
+        yawRadians -= lookDelta.x();
+        pitchRadians -= lookDelta.y();
         float maxPitch = (float) Math.toRadians(MAX_PITCH_DEGREES);
         pitchRadians = Math.max(-maxPitch, Math.min(maxPitch, pitchRadians));
+    }
 
+    /**
+     * Applies one frame of movement input: walk/sprint from the
+     * move vector, jump on the jump edge, gravity and the floor
+     * while airborne, footsteps, and head-bob tracking. The
+     * drive entity's transform is written when a scene is
+     * attached; without one the pose is still tracked.
+     */
+    public void updateMovement(InputManager input, float deltaSeconds, Scene scene) {
         Vec2 move = input.moveVector();
         float speed = input.isDown(InputAction.SPRINT) ? SPRINT_SPEED : WALK_SPEED;
         Vec3 forward = new Vec3((float) -Math.sin(yawRadians), 0, (float) -Math.cos(yawRadians));
@@ -241,12 +299,20 @@ public final class PlayerController {
                 + displacement.z() * displacement.z());
         if (grounded && walked > 0) {
             distanceSinceStep += walked;
+            totalDistanceWalked += walked;
+            // The bob eases in over ~1/6 s of walking and out
+            // just as fast when the player stops, so stopping
+            // mid-stride settles the eye back to eye height
+            // instead of freezing it off-centre.
+            bobAmount = Math.min(1, bobAmount + 6 * deltaSeconds);
             while (distanceSinceStep >= STEP_DISTANCE) {
                 distanceSinceStep -= STEP_DISTANCE;
                 if (stepListener != null) {
                     stepListener.onStep(position);
                 }
             }
+        } else {
+            bobAmount = Math.max(0, bobAmount - 6 * deltaSeconds);
         }
         if (scene != null && driveEntity != null) {
             applyToScene(scene);
@@ -268,8 +334,9 @@ public final class PlayerController {
 
     /** The game camera for this frame: the controller's pose through the drive camera's projection. */
     public CameraSystem.ResolvedCamera camera(float aspect) {
-        Vec3 target = position.add(forward());
-        Mat4 view = Mat4.lookAt(position, target, new Vec3(0, 1, 0));
+        Vec3 eye = eyePosition();
+        Vec3 target = eye.add(forward());
+        Mat4 view = Mat4.lookAt(eye, target, new Vec3(0, 1, 0));
         return new CameraSystem.ResolvedCamera(driveCamera, view,
                 driveCamera.projectionMatrix(aspect));
     }

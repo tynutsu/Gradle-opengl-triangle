@@ -14,6 +14,7 @@ import ch.qos.logback.classic.LoggerContext;
 import core.Config;
 import core.render.DesktopGlBackend;
 import core.render.RenderBackend;
+import input.CameraDirector;
 import input.GlfwInputSource;
 import input.HudPrompt;
 import input.InputAction;
@@ -33,6 +34,8 @@ import org.slf4j.LoggerFactory;
 import renderEngine.FrameProfiler;
 import renderEngine.PbrRenderer;
 import renderEngine.UiRenderer;
+import scene.CameraMode;
+import scene.CameraSystem;
 import scene.Scene;
 import scene.SceneLoadException;
 import scene.SceneSerializer;
@@ -250,8 +253,14 @@ public class Main {
             throw new IllegalStateException("Cannot load scene " + scenePath + ": " + e.getMessage(), e);
         }
         LOGGER.info("Loaded scene '{}' ({} entities) from {}", scene.name(), scene.entityCount(), scenePath);
-        playerController.attach(scene);
-        playerController.spawnFromScene(scene);
+        // Phase 14 (Issue 18): the camera director owns the
+        // active camera mode and the transitions between modes.
+        // It attaches the player controller the same way the
+        // game always has (main camera, else first camera, else
+        // PlayerStart); a scene it cannot attach to renders
+        // through the scene's own camera resolution instead.
+        CameraDirector cameraDirector = new CameraDirector(playerController);
+        cameraDirector.attach(scene);
 
         // The scene's reverb preset (Chapter 05 §5.5); an
         // unknown name falls back to "none" with a WARN.
@@ -419,6 +428,20 @@ public class Main {
                     }
                 }
                 case PLAYING -> {
+                    // Phase 14 (Issue 18): debug mode switch
+                    // (Chapter 15 §15.7, keys 1–5) — 1
+                    // first-person, 2 third-person, 3 free.
+                    // Isometric / top-down are Issue 19.
+                    if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_1)) {
+                        cameraDirector.transitionTo(CameraMode.FIRST_PERSON);
+                        LOGGER.info("Camera mode: first-person (debug key 1)");
+                    } else if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_2)) {
+                        cameraDirector.transitionTo(CameraMode.THIRD_PERSON);
+                        LOGGER.info("Camera mode: third-person (debug key 2)");
+                    } else if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_3)) {
+                        cameraDirector.transitionTo(CameraMode.FREE);
+                        LOGGER.info("Camera mode: free (debug key 3)");
+                    }
                     if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_F12)) {
                         session.toggleHud();
                     }
@@ -447,7 +470,7 @@ public class Main {
                         // open while playing today, but the rule
                         // is wired, not assumed.
                         if (!ui.isTextInputActive()) {
-                            playerController.update(inputManager, deltaTimeSeconds, scene);
+                            cameraDirector.update(inputManager, deltaTimeSeconds);
                         }
                         session.update(deltaTimeSeconds);
                         scheduler.update(scene, deltaTimeSeconds);
@@ -460,11 +483,12 @@ public class Main {
             MenuAction action = MenuAction.NONE;
             switch (screens.current()) {
                 case MAIN_MENU -> {
-                    renderer.render(scene, currentContext);
+                    renderScene(renderer, scene, currentContext, cameraDirector);
                     action = MainMenuScreen.build(ui, i18n, logicalWidth, logicalHeight);
                     switch (action) {
                         case PLAY -> {
                             session.startLevel(0);
+                            cameraDirector.resetToInitialMode();
                             session.setPromptAction(InputAction.INTERACT);
                             screens.show(ScreenManager.Screen.PLAYING);
                             inputManager.setCursorCaptured(true);
@@ -477,12 +501,12 @@ public class Main {
                     }
                 }
                 case PLAYING -> {
-                    renderer.render(scene, currentContext);
+                    renderScene(renderer, scene, currentContext, cameraDirector);
                     Hud.build(ui, session, hudPrompt, i18n, inputManager.actionMap(),
                             inputManager.keyNames(), logicalWidth, logicalHeight);
                 }
                 case PAUSED -> {
-                    renderer.render(scene, currentContext);
+                    renderScene(renderer, scene, currentContext, cameraDirector);
                     action = PauseScreen.build(ui, i18n, logicalWidth, logicalHeight);
                     switch (action) {
                         case RESUME -> {
@@ -510,7 +534,7 @@ public class Main {
                     }
                 }
                 case SETTINGS -> {
-                    renderer.render(scene, currentContext);
+                    renderScene(renderer, scene, currentContext, cameraDirector);
                     SettingsScreen.Dependencies deps = new SettingsScreen.Dependencies(
                             liveVideo[0], audioManager.settings(), inputManager, remappingSession,
                             i18n, displayModeSession[0], settingsCallbacks);
@@ -523,11 +547,12 @@ public class Main {
                     }
                 }
                 case WIN -> {
-                    renderer.render(scene, currentContext);
+                    renderScene(renderer, scene, currentContext, cameraDirector);
                     action = WinScreen.build(ui, i18n, session, logicalWidth, logicalHeight);
                     switch (action) {
                         case RESTART_LEVEL -> {
                             session.startLevel(0);
+                            cameraDirector.resetToInitialMode();
                             session.setPromptAction(InputAction.INTERACT);
                             screens.show(ScreenManager.Screen.PLAYING);
                             inputManager.setCursorCaptured(true);
@@ -542,11 +567,12 @@ public class Main {
                     }
                 }
                 case LOSE -> {
-                    renderer.render(scene, currentContext);
+                    renderScene(renderer, scene, currentContext, cameraDirector);
                     action = LoseScreen.build(ui, i18n, logicalWidth, logicalHeight);
                     switch (action) {
                         case RESTART_LEVEL -> {
                             session.startLevel(0);
+                            cameraDirector.resetToInitialMode();
                             session.setPromptAction(InputAction.INTERACT);
                             screens.show(ScreenManager.Screen.PLAYING);
                             inputManager.setCursorCaptured(true);
@@ -561,7 +587,7 @@ public class Main {
                     }
                 }
                 case LOADING -> {
-                    renderer.render(scene, currentContext);
+                    renderScene(renderer, scene, currentContext, cameraDirector);
                     LoadingScreen.build(ui, i18n, logicalWidth, logicalHeight, 1, null);
                 }
             }
@@ -623,6 +649,30 @@ public class Main {
         LoadingScreen.build(ui, i18n, width, height, progress, null);
         uiRenderer.render(ui.endFrame(), context.framebufferWidth(), context.framebufferHeight());
         context.swapBuffers();
+    }
+
+    /**
+     * Renders one frame of the scene. When the camera director
+     * is attached, the frame renders through the director's
+     * resolved camera (Chapter 15 §15.2 — first/third-person
+     * and free are poses the director owns, not entities the
+     * scene resolves), with the video field-of-view override
+     * applied exactly as the scene-resolved path applies it.
+     * Unattached (a scene the director cannot drive), the
+     * scene renders through its own camera resolution, as
+     * before.
+     */
+    private static void renderScene(PbrRenderer renderer, Scene scene, RenderBackend.Context context,
+                                    CameraDirector director) {
+        if (director != null && director.isAttached()) {
+            float aspect = (float) Math.max(1, context.framebufferWidth())
+                    / Math.max(1, context.framebufferHeight());
+            CameraSystem.ResolvedCamera camera = renderer.applyFieldOfViewOverride(
+                    director.resolvedCamera(aspect), aspect);
+            renderer.render(scene, context, camera, aspect);
+        } else {
+            renderer.render(scene, context);
+        }
     }
 
     /**

@@ -815,7 +815,7 @@ public final class SceneSerializer {
                     + "): \"Camera\" must be an object", null);
         }
         warnUnknownFields(data, entityName, entityId, "Camera",
-                Set.of("projection", "fovDegrees", "orthoHalfHeight", "near", "far", "isMain"));
+                Set.of("projection", "fovDegrees", "orthoHalfHeight", "near", "far", "isMain", "mode"));
         String projectionText = stringField(data, "projection", "perspective", entityName, entityId, "Camera");
         Camera.Projection projection = switch (projectionText.toLowerCase(Locale.ROOT)) {
             case "perspective" -> Camera.Projection.PERSPECTIVE;
@@ -840,7 +840,22 @@ public final class SceneSerializer {
             far = Camera.DEFAULT_FAR;
         }
         boolean isMain = booleanField(data, "isMain", false, entityName, entityId, "Camera");
-        return new Camera(projection, fovDegrees, orthoHalfHeight, near, far, isMain);
+        // The mode is a property of the camera entity (Chapter 15
+        // §15.2): a scene file without one is first-person. An
+        // unknown mode is a load error, like an unknown
+        // projection — the director cannot guess which view the
+        // author meant, and a silent default would hide it.
+        String modeText = stringField(data, "mode", CameraMode.FIRST_PERSON.id(),
+                entityName, entityId, "Camera");
+        CameraMode mode;
+        try {
+            mode = CameraMode.fromId(modeText.toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): Camera \"mode\" must be \"first_person\", \"third_person\" or \"free\", found: "
+                    + modeText, null);
+        }
+        return new Camera(projection, fovDegrees, orthoHalfHeight, near, far, isMain, mode);
     }
 
     /** Two main cameras is a load-time error: the loader cannot guess which view the author meant. */
@@ -1086,6 +1101,7 @@ public final class SceneSerializer {
         node.put("near", camera.near());
         node.put("far", camera.far());
         node.put("isMain", camera.isMain());
+        node.put("mode", camera.mode().id());
         return node;
     }
 

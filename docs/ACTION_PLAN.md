@@ -1236,23 +1236,23 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement `CameraMode` and `CameraDirector`
-- [ ] Implement the first-person controller
-- [ ] Implement third-person and free modes
-- [ ] Document the `isMain` clarification
+- [x] Implement `CameraMode` and `CameraDirector`
+- [x] Implement the first-person controller
+- [x] Implement third-person and free modes
+- [x] Document the `isMain` clarification
 
 ### Acceptance Criteria
 
-- [ ] *Lantern Hall* completes in first-person (scripted playthrough), with the same level, scripts and assets as isometric
-- [ ] Mode switch never crashes or loses the player
-- [ ] All previous tests still pass
+- [x] *Lantern Hall* completes in first-person (scripted playthrough), with the same level, scripts and assets as isometric
+- [x] Mode switch never crashes or loses the player
+- [x] All previous tests still pass
 
 ### Definition of Done
 
 - [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [x] Tests named in Test / Verification pass on a clean checkout
+- [x] Docs updated (`docs/…` / ADR if a decision was taken); no changelog convention exists in this repository
+- [x] No regression: all previously-green tests still pass
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
