@@ -324,9 +324,9 @@ class PbrRendererIntegrationTest {
     @Test
     void transparentDrawsAreSortedBackToFront() {
         // No GL needed: the sort is pure logic on the draw list.
-        PbrRenderer.DrawItem near = new PbrRenderer.DrawItem(1, Material.WHITE, scene.Mat4.IDENTITY, 1.0f);
-        PbrRenderer.DrawItem far = new PbrRenderer.DrawItem(2, Material.WHITE, scene.Mat4.IDENTITY, 9.0f);
-        PbrRenderer.DrawItem middle = new PbrRenderer.DrawItem(3, Material.WHITE, scene.Mat4.IDENTITY, 4.0f);
+        PbrRenderer.DrawItem near = new PbrRenderer.DrawItem(1, Material.WHITE, scene.Mat4.IDENTITY, 1.0f, 1.0f);
+        PbrRenderer.DrawItem far = new PbrRenderer.DrawItem(2, Material.WHITE, scene.Mat4.IDENTITY, 9.0f, 1.0f);
+        PbrRenderer.DrawItem middle = new PbrRenderer.DrawItem(3, Material.WHITE, scene.Mat4.IDENTITY, 4.0f, 1.0f);
         java.util.List<PbrRenderer.DrawItem> items = new java.util.ArrayList<>(java.util.List.of(near, far, middle));
         PbrRenderer.sortTransparent(items);
         assertEquals(far, items.get(0));

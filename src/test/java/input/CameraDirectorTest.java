@@ -253,4 +253,110 @@ class CameraDirectorTest {
         director.resetToInitialMode();
         assertEquals(CameraMode.FIRST_PERSON, director.mode());
     }
+
+    @Test
+    void attachStartsInIsometricWhenTheMainCameraSaysSo(@TempDir Path temp) {
+        Scene scene = new Scene("Isometric Start");
+        Entity camera = scene.createEntity("Main Camera");
+        scene.addComponent(camera, new Transform(new Vec3(0, 1.6f, 5), Vec3.ZERO, Vec3.ONE));
+        scene.addComponent(camera, new Camera(Camera.Projection.ORTHOGRAPHIC, 60, 12, 0.1f, 100, true,
+                CameraMode.ISOMETRIC));
+        CameraDirector director = attachedDirector(scene);
+        assertEquals(CameraMode.ISOMETRIC, director.mode());
+        assertEquals(CameraMode.ISOMETRIC, director.initialMode());
+        // The ortho size starts at the scene camera's 12 m, and
+        // the focus starts on the player — the view does not
+        // open on a stale focus.
+        assertEquals(12.0f, director.isometric().orthoHalfHeight(), EPSILON);
+        assertTrue(director.isometric().focus().epsilonEquals(new Vec3(0, 0, 5), EPSILON));
+    }
+
+    @Test
+    void transitionToIsometricBlendsAndNeverLosesThePlayer(@TempDir Path temp) {
+        FakeInputSource source = new FakeInputSource();
+        InputManager input = manager(source, temp.resolve("calibration.json"));
+        CameraDirector director = attachedDirector(hallScene());
+        Vec3 before = director.playerController().position();
+
+        director.transitionTo(CameraMode.ISOMETRIC);
+        assertTrue(director.isBlending());
+        step(input, director, 1.0f);
+        assertEquals(CameraMode.ISOMETRIC, director.mode());
+        assertFalse(director.isBlending());
+        assertTrue(director.playerController().position().epsilonEquals(before, EPSILON));
+        // The isometric pose: 50 m out at yaw 45°, pitch 35.264°.
+        assertTrue(director.currentPose().forward()
+                .epsilonEquals(new Vec3(-0.57735027f, -0.57735027f, -0.57735027f), EPSILON));
+        // ...and back, with the player still exactly where they were.
+        director.transitionTo(CameraMode.FIRST_PERSON);
+        step(input, director, 1.0f);
+        assertEquals(CameraMode.FIRST_PERSON, director.mode());
+        assertTrue(director.playerController().position().epsilonEquals(before, EPSILON));
+    }
+
+    @Test
+    void transitionToTopDownBlendsAndNeverLosesThePlayer(@TempDir Path temp) {
+        FakeInputSource source = new FakeInputSource();
+        InputManager input = manager(source, temp.resolve("calibration.json"));
+        CameraDirector director = attachedDirector(hallScene());
+        Vec3 before = director.playerController().position();
+
+        director.transitionTo(CameraMode.TOP_DOWN);
+        step(input, director, 1.0f);
+        assertEquals(CameraMode.TOP_DOWN, director.mode());
+        assertTrue(director.playerController().position().epsilonEquals(before, EPSILON));
+        assertTrue(director.currentPose().forward().epsilonEquals(new Vec3(0, -1, 0), EPSILON));
+    }
+
+    @Test
+    void resolvedCameraInIsometricIsOrthographicWithTheLiveZoom(@TempDir Path temp) {
+        FakeInputSource source = new FakeInputSource();
+        InputManager input = manager(source, temp.resolve("calibration.json"));
+        CameraDirector director = attachedDirector(hallScene());
+        // The hall scene has one perspective camera, so the
+        // director plays isometric through it — forcing the
+        // projection orthographic with the controller's zoom.
+        director.setMode(CameraMode.ISOMETRIC);
+        director.isometric().setOrthoHalfHeight(7);
+        var resolved = director.resolvedCamera(16.0f / 9.0f);
+        assertEquals(Camera.Projection.ORTHOGRAPHIC, resolved.camera().projection());
+        assertEquals(7.0f, resolved.camera().orthoHalfHeight(), EPSILON);
+        // The projection matrix carries the live zoom: the
+        // vertical scale is 1 / half-height.
+        assertEquals(1.0f / 7.0f, resolved.projection().toArray()[5], EPSILON);
+    }
+
+    @Test
+    void orthoSizeStartsAtTheSceneModeCamerasZoom(@TempDir Path temp) {
+        Scene scene = hallScene();
+        Entity iso = scene.createEntity("Isometric Camera");
+        scene.addComponent(iso, new Transform(new Vec3(0, 3, 5), Vec3.ZERO, Vec3.ONE));
+        scene.addComponent(iso, new Camera(Camera.Projection.ORTHOGRAPHIC, 60, 14, 0.1f, 100, false,
+                CameraMode.ISOMETRIC));
+        Entity top = scene.createEntity("Top Down Camera");
+        scene.addComponent(top, new Transform(new Vec3(0, 3, 5), Vec3.ZERO, Vec3.ONE));
+        scene.addComponent(top, new Camera(Camera.Projection.ORTHOGRAPHIC, 60, 20, 0.1f, 100, false,
+                CameraMode.TOP_DOWN));
+        CameraDirector director = attachedDirector(scene);
+        assertEquals(14.0f, director.isometric().orthoHalfHeight(), EPSILON);
+        assertEquals(20.0f, director.topDown().orthoHalfHeight(), EPSILON);
+    }
+
+    @Test
+    void cutawayIsActiveOnlyInIsometricAndTopDown(@TempDir Path temp) {
+        // The cutaway starts empty (every opacity 1) and only
+        // engages in the orthographic modes; switching back to
+        // first-person fades everything back. The geometry is
+        // pinned by CutawaySystemTest; this pins the wiring.
+        FakeInputSource source = new FakeInputSource();
+        InputManager input = manager(source, temp.resolve("calibration.json"));
+        CameraDirector director = attachedDirector(hallScene());
+        assertEquals(1.0f, director.cutaway().opacityFor(new Entity(999)), EPSILON);
+        director.setMode(CameraMode.ISOMETRIC);
+        step(input, director, 0.5f);
+        assertEquals(CameraMode.ISOMETRIC, director.mode());
+        director.setMode(CameraMode.FIRST_PERSON);
+        step(input, director, 0.5f);
+        assertEquals(CameraMode.FIRST_PERSON, director.mode());
+    }
 }

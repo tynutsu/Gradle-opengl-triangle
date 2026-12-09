@@ -1,5 +1,7 @@
 package input;
 
+import scene.CameraMode;
+
 /**
  * The HUD prompt (Chapter 08 §8.3, read from the action
  * map — Chapter 06): the interaction prompt shows the
@@ -31,6 +33,42 @@ public final class HudPrompt {
      */
     public String promptFor(InputAction action) {
         return "Press " + actionMap.describe(action, keyNames) + " — " + action.displayName();
+    }
+
+    /**
+     * The prompt for an action in a camera mode (Chapter 15
+     * §15.4): the prompt reads the mode, it is not hard-coded.
+     * The interaction prompt changes with the mode — in
+     * isometric and top-down it is {@code "Click to interact"},
+     * because the interaction there is a click, not a key —
+     * and in free mode there is no interaction, so the
+     * interaction prompt is null and the HUD shows no prompt
+     * line. Every other action reads exactly as
+     * {@link #promptFor(InputAction)} in every mode.
+     */
+    public String promptFor(InputAction action, CameraMode mode) {
+        if (action == InputAction.INTERACT) {
+            return interactPrompt(mode);
+        }
+        return promptFor(action);
+    }
+
+    /**
+     * The interaction prompt for a camera mode. The click
+     * action the isometric prompt names arrives with
+     * click-to-interact (Issue 19, deferred pending Issue 44
+     * — ADR 0018); the prompt switch itself reads only the
+     * mode, so it is not deferred with it.
+     *
+     * @return the prompt text, or null in free mode (no
+     *         interaction there, so no prompt line)
+     */
+    public String interactPrompt(CameraMode mode) {
+        return switch (mode) {
+            case ISOMETRIC, TOP_DOWN -> "Click to interact";
+            case FREE -> null;
+            default -> promptFor(InputAction.INTERACT);
+        };
     }
 
     /** The prompt with a custom verb, e.g. {@code "Hold Shift — Sprint"}. */

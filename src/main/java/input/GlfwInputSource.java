@@ -192,7 +192,8 @@ public final class GlfwInputSource implements InputSource {
         focusGained = false;
         return new RawFrame(Set.copyOf(keysDown), pressed, released,
                 Set.copyOf(mouseButtonsDown), mousePressed, mouseReleased,
-                mouseDelta, scroll, readGamepad(), padEvents, lostFocus, gainedFocus);
+                mouseDelta, scroll, readGamepad(), padEvents, lostFocus, gainedFocus,
+                new Vec2((float) x[0], (float) y[0]));
     }
 
     /** The player-1 gamepad's state, from GLFW's standard gamepad mapping. */

@@ -30,6 +30,8 @@ public final class FakeInputSource implements InputSource {
     private final Set<Integer> mouseButtonsReleased = new HashSet<>();
     private Vec2 mouseDelta = Vec2.ZERO;
     private float scrollDelta;
+    /** The cursor position in window pixels, y-down (0, 0 is the top-left corner). */
+    private Vec2 cursorPosition = Vec2.ZERO;
     private GamepadState gamepad = GamepadState.disconnected();
     private final List<GamepadEvent> gamepadEvents = new ArrayList<>();
     private boolean focusLost;
@@ -86,6 +88,11 @@ public final class FakeInputSource implements InputSource {
     /** Sets the scroll wheel movement the next poll reports. */
     public void setScrollDelta(float scroll) {
         scrollDelta = scroll;
+    }
+
+    /** Sets the cursor position in window pixels, y-down, that the next poll reports. */
+    public void setCursorPosition(float x, float y) {
+        cursorPosition = new Vec2(x, y);
     }
 
     /** Replaces the gamepad state wholesale. */
@@ -167,7 +174,8 @@ public final class FakeInputSource implements InputSource {
         RawFrame frame = new RawFrame(Set.copyOf(keysDown), Set.copyOf(keysPressed),
                 Set.copyOf(keysReleased), Set.copyOf(mouseButtonsDown),
                 Set.copyOf(mouseButtonsPressed), Set.copyOf(mouseButtonsReleased),
-                mouseDelta, scrollDelta, gamepad, List.copyOf(gamepadEvents), focusLost, focusGained);
+                mouseDelta, scrollDelta, gamepad, List.copyOf(gamepadEvents), focusLost, focusGained,
+                cursorPosition);
         keysPressed.clear();
         keysReleased.clear();
         mouseButtonsPressed.clear();

@@ -79,6 +79,8 @@ public final class InputManager {
 
     private Vec2 lookDelta = Vec2.ZERO;
     private float scrollDelta;
+    /** The cursor position in window pixels, y-down, at the last update (0, 0 is the top-left corner). */
+    private Vec2 cursorPosition = Vec2.ZERO;
     private Device lastInputDevice = Device.KEYBOARD;
     private final List<String> toasts = new ArrayList<>();
     private final List<Runnable> focusLostListeners = new ArrayList<>();
@@ -188,6 +190,11 @@ public final class InputManager {
     /** This frame's look delta in radians (x = yaw, y = pitch), after sensitivity and invert-Y. */
     public Vec2 lookDelta() {
         return lookDelta;
+    }
+
+    /** The cursor position in window pixels, y-down, at the last update (0, 0 is the top-left corner). */
+    public Vec2 cursorPosition() {
+        return cursorPosition;
     }
 
     /** This frame's scroll wheel delta. */
@@ -325,6 +332,7 @@ public final class InputManager {
         InputSource.RawFrame frame = source.poll();
         rumbleRemainingSeconds = Math.max(0, rumbleRemainingSeconds - deltaSeconds);
         scrollDelta = frame.scrollDelta();
+        cursorPosition = frame.cursorPosition();
         rawKeysPressed = frame.keysPressed();
         rawKeysDown = frame.keysDown();
         rawMouseButtonsPressed = frame.mouseButtonsPressed();

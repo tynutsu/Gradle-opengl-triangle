@@ -268,6 +268,12 @@ public class Main {
 
         PbrRenderer renderer = new PbrRenderer(backend, ASSETS_ROOT);
         wireHotReload(hotReload, renderer);
+        // Phase 14 (Issue 19): the director owns the cutaway
+        // (Chapter 15 §15.6) — roofs hide and walls fade in
+        // isometric and top-down — and the renderer reads the
+        // opacities from it. The instance is the director's
+        // own, so it is set once, here.
+        renderer.setCutawaySystem(cameraDirector.cutaway());
         renderer.preload(scene);
 
         // Phase 6 (Issue 16): the video settings apply here —
@@ -428,10 +434,10 @@ public class Main {
                     }
                 }
                 case PLAYING -> {
-                    // Phase 14 (Issue 18): debug mode switch
+                    // Phase 14 (Issue 18/19): debug mode switch
                     // (Chapter 15 §15.7, keys 1–5) — 1
-                    // first-person, 2 third-person, 3 free.
-                    // Isometric / top-down are Issue 19.
+                    // first-person, 2 third-person, 3 free, 4
+                    // isometric, 5 top-down.
                     if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_1)) {
                         cameraDirector.transitionTo(CameraMode.FIRST_PERSON);
                         LOGGER.info("Camera mode: first-person (debug key 1)");
@@ -441,6 +447,12 @@ public class Main {
                     } else if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_3)) {
                         cameraDirector.transitionTo(CameraMode.FREE);
                         LOGGER.info("Camera mode: free (debug key 3)");
+                    } else if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_4)) {
+                        cameraDirector.transitionTo(CameraMode.ISOMETRIC);
+                        LOGGER.info("Camera mode: isometric (debug key 4)");
+                    } else if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_5)) {
+                        cameraDirector.transitionTo(CameraMode.TOP_DOWN);
+                        LOGGER.info("Camera mode: top-down (debug key 5)");
                     }
                     if (inputManager.rawKeysPressed().contains(GLFW.GLFW_KEY_F12)) {
                         session.toggleHud();
@@ -470,6 +482,12 @@ public class Main {
                         // open while playing today, but the rule
                         // is wired, not assumed.
                         if (!ui.isTextInputActive()) {
+                            // The orthographic controllers zoom
+                            // about the cursor's ground point, so
+                            // they need the framebuffer size to
+                            // turn the cursor position into NDC.
+                            cameraDirector.setViewportSize(currentContext.framebufferWidth(),
+                                    currentContext.framebufferHeight());
                             cameraDirector.update(inputManager, deltaTimeSeconds);
                         }
                         session.update(deltaTimeSeconds);
@@ -503,7 +521,7 @@ public class Main {
                 case PLAYING -> {
                     renderScene(renderer, scene, currentContext, cameraDirector);
                     Hud.build(ui, session, hudPrompt, i18n, inputManager.actionMap(),
-                            inputManager.keyNames(), logicalWidth, logicalHeight);
+                            inputManager.keyNames(), cameraDirector.mode(), logicalWidth, logicalHeight);
                 }
                 case PAUSED -> {
                     renderScene(renderer, scene, currentContext, cameraDirector);

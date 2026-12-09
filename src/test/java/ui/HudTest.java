@@ -29,11 +29,15 @@ class HudTest {
     private static final Path DEFAULT_BINDINGS = Paths.get("config", "default-bindings.json");
 
     private static UiDrawList buildHud(GameSession session, ActionMap map) {
+        return buildHud(session, map, scene.CameraMode.FIRST_PERSON);
+    }
+
+    private static UiDrawList buildHud(GameSession session, ActionMap map, scene.CameraMode mode) {
         UiContext ui = new UiContext();
         I18n i18n = new I18n();
         HudPrompt prompt = new HudPrompt(map, KeyNameProviders.qwerty());
         ui.beginFrame(UiInput.idle());
-        Hud.build(ui, session, prompt, i18n, map, KeyNameProviders.qwerty(), 1280, 720);
+        Hud.build(ui, session, prompt, i18n, map, KeyNameProviders.qwerty(), mode, 1280, 720);
         return ui.endFrame();
     }
 
@@ -77,6 +81,24 @@ class HudTest {
         List<String> texts = texts(buildHud(session, map));
         assertTrue(texts.contains("Press J — Interact"), "prompt after remap: " + texts);
         assertFalse(texts.contains("Press E — Interact"));
+    }
+
+    @Test
+    void promptReadsTheModeIsometricSaysClickToInteract() {
+        GameSession session = sessionWithPlay();
+        List<String> texts = texts(buildHud(session, ActionMap.load(DEFAULT_BINDINGS),
+                scene.CameraMode.ISOMETRIC));
+        assertTrue(texts.contains("Click to interact"), "prompt: " + texts);
+        assertFalse(texts.contains("Press E — Interact"));
+    }
+
+    @Test
+    void promptReadsTheModeFreeShowsNoPromptLine() {
+        GameSession session = sessionWithPlay();
+        List<String> texts = texts(buildHud(session, ActionMap.load(DEFAULT_BINDINGS),
+                scene.CameraMode.FREE));
+        assertFalse(texts.stream().anyMatch(t -> t.startsWith("Press ")), "prompt: " + texts);
+        assertFalse(texts.contains("Click to interact"));
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_J;
 
 /**
@@ -44,5 +45,23 @@ public class HudPromptTest {
         ActionMap map = ActionMap.load(DEFAULT_BINDINGS);
         HudPrompt prompt = new HudPrompt(map, KeyNameProviders.qwerty());
         assertEquals("Hold Left Shift — Sprint", prompt.promptFor(InputAction.SPRINT, "Hold"));
+    }
+
+    @Test
+    void interactPromptReadsTheMode() {
+        ActionMap map = ActionMap.load(DEFAULT_BINDINGS);
+        HudPrompt prompt = new HudPrompt(map, KeyNameProviders.qwerty());
+        assertEquals("Press E — Interact",
+                prompt.promptFor(InputAction.INTERACT, scene.CameraMode.FIRST_PERSON));
+        assertEquals("Press E — Interact",
+                prompt.promptFor(InputAction.INTERACT, scene.CameraMode.THIRD_PERSON));
+        assertEquals("Click to interact",
+                prompt.promptFor(InputAction.INTERACT, scene.CameraMode.ISOMETRIC));
+        assertEquals("Click to interact",
+                prompt.promptFor(InputAction.INTERACT, scene.CameraMode.TOP_DOWN));
+        assertNull(prompt.promptFor(InputAction.INTERACT, scene.CameraMode.FREE));
+        // Other actions are mode-independent.
+        assertEquals("Press Space — Jump",
+                prompt.promptFor(InputAction.JUMP, scene.CameraMode.ISOMETRIC));
     }
 }

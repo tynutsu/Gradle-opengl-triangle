@@ -6,6 +6,7 @@ import scene.Camera;
 import scene.CameraMode;
 import scene.CameraPose;
 import scene.CameraSystem;
+import scene.CutawaySystem;
 import scene.Entity;
 import scene.Mat4;
 import scene.Ray;
@@ -58,8 +59,20 @@ import java.util.Objects;
  * camera comes from {@link #resolvedCamera(float)}, which Main
  * passes to the renderer's camera overload. First-person is
  * the same view either way — the controller's pose is the eye.
+ * Isometric and top-down are the same, except the projection
+ * is orthographic: the resolved camera carries the ortho
+ * controller's live zoom, not the scene file's ortho size.
  * The {@code Camera.setMode} Lua binding is owned by Issue 24
  * (GitHub #29): this issue defines the Java API only.</p>
+ *
+ * <p>The director also owns the cutaway (Chapter 15 §15.6):
+ * in isometric and top-down it updates the
+ * {@link CutawaySystem} once per frame from the current pose
+ * and focus, and the renderer reads the opacities from it —
+ * roofs between the camera and the focus hide, walls between
+ * the camera and the player fade to 30%. In the other modes
+ * the cutaway is inactive and every opacity fades back to
+ * fully visible.</p>
  */
 public final class CameraDirector {
 
@@ -72,6 +85,9 @@ public final class CameraDirector {
     private final FirstPersonCameraController firstPerson;
     private final ThirdPersonCameraController thirdPerson;
     private final FreeCameraController free;
+    private final IsometricCameraController isometric;
+    private final TopDownCameraController topDown;
+    private final CutawaySystem cutaway = new CutawaySystem();
 
     private Scene scene;
     private Entity target;
@@ -87,6 +103,8 @@ public final class CameraDirector {
         this.firstPerson = new FirstPersonCameraController(player);
         this.thirdPerson = new ThirdPersonCameraController(player);
         this.free = new FreeCameraController();
+        this.isometric = new IsometricCameraController(player);
+        this.topDown = new TopDownCameraController(player);
     }
 
     /** The player controller this director drives. */
@@ -107,6 +125,34 @@ public final class CameraDirector {
     /** The free controller (spectator fly state). */
     public FreeCameraController free() {
         return free;
+    }
+
+    /** The isometric controller (orthographic, yaw 45°, pitch 35.264° / 26.565°). */
+    public IsometricCameraController isometric() {
+        return isometric;
+    }
+
+    /** The top-down controller (orthographic, pitch 90°). */
+    public TopDownCameraController topDown() {
+        return topDown;
+    }
+
+    /** The cutaway system (Chapter 15 §15.6): the renderer reads the opacities from it. */
+    public CutawaySystem cutaway() {
+        return cutaway;
+    }
+
+    /**
+     * The viewport size the orthographic controllers compute
+     * the cursor NDC from (Main reports the framebuffer size,
+     * once per frame). Until it is reported, the zoom centres
+     * on the screen centre.
+     */
+    public void setViewportSize(float width, float height) {
+        if (width > 0 && height > 0) {
+            isometric.setViewportSize(width, height);
+            topDown.setViewportSize(width, height);
+        }
     }
 
     /** The current mode — the target mode while a transition is running. */
@@ -156,8 +202,15 @@ public final class CameraDirector {
         target = player.driveEntity();
         mode = initialMode(scene);
         initialMode = mode;
+        initialiseOrthoFromScene(scene);
         if (mode == CameraMode.FREE) {
             free.spawnFrom(cameraEntityPose(scene));
+        }
+        if (mode == CameraMode.ISOMETRIC) {
+            isometric.snapToPlayer();
+        }
+        if (mode == CameraMode.TOP_DOWN) {
+            topDown.snapToPlayer();
         }
         return true;
     }
@@ -196,6 +249,12 @@ public final class CameraDirector {
             if (mode == CameraMode.FREE) {
                 free.spawnFrom(currentPose());
             }
+            if (mode == CameraMode.ISOMETRIC) {
+                isometric.snapToPlayer();
+            }
+            if (mode == CameraMode.TOP_DOWN) {
+                topDown.snapToPlayer();
+            }
             this.mode = mode;
             blending = false;
             return;
@@ -203,6 +262,12 @@ public final class CameraDirector {
         blendFrom = currentPose();
         if (mode == CameraMode.FREE) {
             free.spawnFrom(blendFrom);
+        }
+        if (mode == CameraMode.ISOMETRIC) {
+            isometric.snapToPlayer();
+        }
+        if (mode == CameraMode.TOP_DOWN) {
+            topDown.snapToPlayer();
         }
         this.mode = mode;
         blendDurationSeconds = seconds;
@@ -232,6 +297,7 @@ public final class CameraDirector {
             mode = CameraMode.FREE;
             target = null;
             blending = false;
+            updateCutaway(input, dtSeconds);
             return;
         }
         CameraController active = controllerFor(mode);
@@ -244,6 +310,7 @@ public final class CameraDirector {
         } else {
             active.updateMovement(input, dtSeconds, scene);
         }
+        updateCutaway(input, dtSeconds);
     }
 
     /** The camera pose for this frame: the active controller's pose, blended while transitioning. */
@@ -261,12 +328,24 @@ public final class CameraDirector {
      * The camera to render this frame: the pose from
      * {@link #currentPose()} through the projection of the
      * camera entity for the active mode (see
-     * {@link #cameraForMode}). Unattached, the documented
-     * default camera renders — the same view the scene's own
-     * resolution gives a camera-less scene.
+     * {@link #cameraForMode}). In isometric and top-down the
+     * projection is orthographic with the ortho controller's
+     * live zoom — the wheel moves the zoom, so the scene
+     * file's ortho size is only the starting point. A scene
+     * with one camera plays every mode through it, so the
+     * override also forces the projection orthographic when
+     * the mode camera is a perspective main camera.
+     * Unattached, the documented default camera renders — the
+     * same view the scene's own resolution gives a camera-less
+     * scene.
      */
     public CameraSystem.ResolvedCamera resolvedCamera(float aspect) {
         Camera camera = cameraForMode(mode);
+        if (mode == CameraMode.ISOMETRIC || mode == CameraMode.TOP_DOWN) {
+            OrthoCameraController ortho = mode == CameraMode.ISOMETRIC ? isometric : topDown;
+            camera = new Camera(Camera.Projection.ORTHOGRAPHIC, camera.fovDegrees(),
+                    ortho.orthoHalfHeight(), camera.near(), camera.far(), camera.isMain(), mode);
+        }
         CameraPose pose = currentPose();
         return new CameraSystem.ResolvedCamera(camera, pose.viewMatrix(),
                 camera.projectionMatrix(aspect));
@@ -318,7 +397,54 @@ public final class CameraDirector {
             case FIRST_PERSON -> firstPerson;
             case THIRD_PERSON -> thirdPerson;
             case FREE -> free;
+            case ISOMETRIC -> isometric;
+            case TOP_DOWN -> topDown;
         };
+    }
+
+    /**
+     * The cutaway's focus: the ortho controller's focus in
+     * isometric and top-down, the player's floor position in
+     * the other modes (where the cutaway is inactive and the
+     * value does not matter).
+     */
+    private Vec3 cutawayFocus() {
+        return switch (mode) {
+            case ISOMETRIC -> isometric.focus();
+            case TOP_DOWN -> topDown.focus();
+            default -> {
+                Vec3 eye = player.position();
+                yield new Vec3(eye.x(), 0, eye.z());
+            }
+        };
+    }
+
+    /** One frame of cutaway (Chapter 15 §15.6): active only in isometric and top-down. */
+    private void updateCutaway(InputManager input, float dtSeconds) {
+        cutaway.update(scene, currentPose().position(), cutawayFocus(), player.position(),
+                mode == CameraMode.ISOMETRIC || mode == CameraMode.TOP_DOWN, dtSeconds);
+    }
+
+    /**
+     * The ortho controllers start at the zoom the scene's
+     * mode cameras ask for (the worked example, Chapter 15
+     * §15.8: a scene can carry its own isometric camera); a
+     * mode with no camera in the scene starts at the
+     * default 10 m.
+     */
+    private void initialiseOrthoFromScene(Scene scene) {
+        for (Entity entity : scene.entitiesWith(Camera.class)) {
+            Camera camera = scene.getComponent(entity, Camera.class);
+            if (camera == null) {
+                continue;
+            }
+            if (camera.mode() == CameraMode.ISOMETRIC) {
+                isometric.setOrthoHalfHeight(camera.orthoHalfHeight());
+            }
+            if (camera.mode() == CameraMode.TOP_DOWN) {
+                topDown.setOrthoHalfHeight(camera.orthoHalfHeight());
+            }
+        }
     }
 
     /** The mode the scene's main camera asks for, or first-person when there is none. */

@@ -49,4 +49,46 @@ public record Aabb(Vec3 min, Vec3 max) {
         }
         return tMin;
     }
+
+    /**
+     * A copy grown by {@code metres} on every side (the
+     * cutaway hysteresis, Chapter 15 §15.6: a faded wall
+     * stays faded until the ray misses even the grown box).
+     */
+    public Aabb expand(float metres) {
+        return new Aabb(
+                new Vec3(min.x() - metres, min.y() - metres, min.z() - metres),
+                new Vec3(max.x() + metres, max.y() + metres, max.z() + metres));
+    }
+
+    /**
+     * The unit cube [-0.5, 0.5]^3 run through a world matrix,
+     * as a world-space box: the occluder approximation for a
+     * mesh entity (the third-person wall pull-in and the
+     * cutaway both use it — the exact mesh bounds live in the
+     * renderer's mesh cache, and the physics raycast of
+     * Chapter 09 replaces this approximation).
+     */
+    public static Aabb fromWorldUnitCube(Mat4 world) {
+        float minX = Float.MAX_VALUE;
+        float minY = Float.MAX_VALUE;
+        float minZ = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
+        float maxZ = -Float.MAX_VALUE;
+        for (int corner = 0; corner < 8; corner++) {
+            Vec3 point = new Vec3(
+                    (corner & 1) == 0 ? -0.5f : 0.5f,
+                    (corner & 2) == 0 ? -0.5f : 0.5f,
+                    (corner & 4) == 0 ? -0.5f : 0.5f);
+            Vec3 worldPoint = world.transformPoint(point);
+            minX = Math.min(minX, worldPoint.x());
+            minY = Math.min(minY, worldPoint.y());
+            minZ = Math.min(minZ, worldPoint.z());
+            maxX = Math.max(maxX, worldPoint.x());
+            maxY = Math.max(maxY, worldPoint.y());
+            maxZ = Math.max(maxZ, worldPoint.z());
+        }
+        return new Aabb(new Vec3(minX, minY, minZ), new Vec3(maxX, maxY, maxZ));
+    }
 }

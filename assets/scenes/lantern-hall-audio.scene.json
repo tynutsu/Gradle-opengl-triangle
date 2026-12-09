@@ -225,5 +225,24 @@
         "scale" : [ 0.500000, 1.000000, 0.500000 ]
       }
     }
+  }, {
+    "id" : 10,
+    "name" : "Camera_Isometric",
+    "components" : {
+      "Camera" : {
+        "projection" : "orthographic",
+        "fovDegrees" : 60.000000,
+        "orthoHalfHeight" : 10.000000,
+        "near" : 0.100000,
+        "far" : 100.000000,
+        "isMain" : false,
+        "mode" : "isometric"
+      },
+      "Transform" : {
+        "position" : [ 0.000000, 1.600000, 5.000000 ],
+        "rotation" : [ 0.000000, 0.000000, 0.000000 ],
+        "scale" : [ 1.000000, 1.000000, 1.000000 ]
+      }
+    }
   } ]
 }

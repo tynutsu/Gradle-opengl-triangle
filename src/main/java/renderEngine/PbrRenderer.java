@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import core.render.RenderBackend;
 import scene.Camera;
 import scene.CameraSystem;
+import scene.CutawaySystem;
 import scene.Entity;
 import scene.Fog;
 import scene.Mat4;
@@ -98,6 +99,8 @@ public final class PbrRenderer {
     private float viewDistanceMetres;
     /** Video settings (Chapter 07 §7.3): the scene fog density is scaled by this (1.0 = as authored). */
     private float fogDensityScale = 1.0f;
+    /** The cutaway system (Chapter 15 §15.6), or null when none is set. */
+    private CutawaySystem cutawaySystem;
     /** Video settings (Chapter 07 §7.5): null means the scene camera's own field of view. */
     private Float fieldOfViewOverride;
 
@@ -211,6 +214,22 @@ public final class PbrRenderer {
     /** Video settings (Chapter 07 §7.3): the factor the scene fog density is scaled by (1.0 = as authored). */
     public void setFogDensityScale(float fogDensityScale) {
         this.fogDensityScale = Math.max(0.0f, fogDensityScale);
+    }
+
+    /**
+     * The cutaway system (Chapter 15 §15.6): the director (game)
+     * or the editor owns one, updates it once per frame, and the
+     * renderer multiplies each entity's material alpha by its
+     * cutaway opacity. Null (the default) means no cutaway —
+     * every entity draws at its material alpha.
+     */
+    public void setCutawaySystem(CutawaySystem cutawaySystem) {
+        this.cutawaySystem = cutawaySystem;
+    }
+
+    /** The cutaway system, or null when none is set. */
+    public CutawaySystem cutawaySystem() {
+        return cutawaySystem;
     }
 
     public float fogDensityScale() {
@@ -439,8 +458,8 @@ public final class PbrRenderer {
                 -(m[8] * tx + m[9] * ty + m[10] * tz));
     }
 
-    /** One entity to draw: its mesh handle, material, model matrix and distance from the camera. */
-    record DrawItem(int meshHandle, Material material, Mat4 model, float distanceFromCamera) {
+    /** One entity to draw: its mesh handle, material, model matrix, distance from the camera, and effective alpha (the material alpha times the cutaway opacity — a faded roof or wall draws in the transparent pass). */
+    record DrawItem(int meshHandle, Material material, Mat4 model, float distanceFromCamera, float alpha) {
     }
 
     private void collectDrawItems(Scene scene, CameraSystem.ResolvedCamera camera, Frustum frustum,
@@ -466,8 +485,17 @@ public final class PbrRenderer {
             if (viewDistanceMetres > 0 && distanceSquared > viewDistanceMetres * viewDistanceMetres) {
                 continue;
             }
-            DrawItem item = new DrawItem(meshHandle, material, model, distanceSquared);
-            if (material.isTransparent()) {
+            // Cutaway (Chapter 15 §15.6): the material alpha
+            // times the cutaway opacity. Fully faded draws
+            // nothing and casts no shadow; partly faded draws
+            // in the transparent pass, sorted back to front.
+            float effectiveAlpha = material.alpha()
+                    * (cutawaySystem == null ? 1.0f : cutawaySystem.opacityFor(entity));
+            if (effectiveAlpha <= 0.0f) {
+                continue;
+            }
+            DrawItem item = new DrawItem(meshHandle, material, model, distanceSquared, effectiveAlpha);
+            if (effectiveAlpha < 1.0f) {
                 if (frustum.intersects(meshCache.resolveMesh(renderer.meshAssetId(), scene.nameOf(entity)).bounds(),
                         model)) {
                     transparent.add(item);
@@ -510,7 +538,7 @@ public final class PbrRenderer {
         backend.setVec3(program, "uAlbedo", albedo[0], albedo[1], albedo[2]);
         backend.setFloat(program, "uMetallic", material.metallic());
         backend.setFloat(program, "uRoughness", material.roughness());
-        backend.setFloat(program, "uAlpha", material.alpha());
+        backend.setFloat(program, "uAlpha", item.alpha());
         backend.setFloat(program, "uWetness", Math.max(material.wetness(), weatherWetness));
         float[] emissive = material.emissiveLinear();
         backend.setVec3(program, "uEmissive", emissive[0], emissive[1], emissive[2]);
