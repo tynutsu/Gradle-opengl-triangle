@@ -1302,22 +1302,22 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement isometric and top-down modes
+- [x] Implement isometric and top-down modes
 - [ ] Implement click-to-move (shared A*, grid adapter) and click-to-interact
-- [ ] Implement cutaway tools (ROOF tag, wall fade, X-ray)
+- [x] Implement cutaway tools (ROOF tag, wall fade, X-ray)
 
 ### Acceptance Criteria
 
-- [ ] *Lantern Hall* completes in isometric (scripted playthrough), with the same level, scripts and assets as first-person
-- [ ] Isometric projection test (three faces equally foreshortened within 1%) passes
-- [ ] Mode switch never crashes or loses the player; all previous tests still pass
+- [x] *Lantern Hall* completes in isometric (scripted playthrough), with the same level, scripts and assets as first-person
+- [x] Isometric projection test (three faces equally foreshortened within 1%) passes
+- [x] Mode switch never crashes or loses the player; all previous tests still pass
 
 ### Definition of Done
 
 - [ ] Code merged to `main` via PR, CI green (build + unit + integration + visual as applicable)
-- [ ] Tests named in Test / Verification pass on a clean checkout
-- [ ] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
-- [ ] No regression: all previously-green tests still pass
+- [x] Tests named in Test / Verification pass on a clean checkout
+- [x] Docs updated (`docs/…` / ADR if a decision was taken) and changelog entry added where user-visible
+- [x] No regression: all previously-green tests still pass
 - [ ] Reviewer sign-off (a person other than the author where possible; self-review recorded otherwise)
 
 ### Dependencies
