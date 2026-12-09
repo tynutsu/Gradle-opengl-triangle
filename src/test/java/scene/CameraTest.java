@@ -28,6 +28,19 @@ class CameraTest {
         assertEquals(0.1f, camera.near(), EPSILON);
         assertEquals(100.0f, camera.far(), EPSILON);
         assertTrue(camera.isMain());
+        assertEquals(CameraMode.FIRST_PERSON, camera.mode());
+    }
+
+    @Test
+    void modeIsAPropertyOfTheCamera() {
+        Camera thirdPerson = new Camera(Camera.Projection.PERSPECTIVE, 60, 5, 0.1f, 100, false,
+                CameraMode.THIRD_PERSON);
+        assertEquals(CameraMode.THIRD_PERSON, thirdPerson.mode());
+        Camera firstPerson = new Camera(Camera.Projection.PERSPECTIVE, 60, 5, 0.1f, 100, false,
+                CameraMode.FIRST_PERSON);
+        assertFalse(thirdPerson.equals(firstPerson));
+        assertEquals(firstPerson, new Camera(Camera.Projection.PERSPECTIVE, 60, 5, 0.1f, 100, false,
+                CameraMode.FIRST_PERSON));
     }
 
     @Test

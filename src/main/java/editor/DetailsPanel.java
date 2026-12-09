@@ -11,6 +11,7 @@ import audio.AudioManager;
 import audio.AudioSource;
 import renderEngine.Srgb;
 import scene.Camera;
+import scene.CameraMode;
 import scene.Entity;
 import scene.IrradianceProbe;
 import scene.Light;
@@ -411,9 +412,23 @@ public final class DetailsPanel {
         if (projection.changed()) {
             Camera after = new Camera(Camera.Projection.valueOf(projection.value()),
                     camera.fovDegrees(), camera.orthoHalfHeight(), camera.near(), camera.far(),
-                    camera.isMain());
+                    camera.isMain(), camera.mode());
             execute(state, new SetPropertyCommand(scene, entity, Camera.class, camera, after,
                     "Set projection of " + scene.nameOf(entity)));
+        }
+        // The mode is a property of the camera entity (Chapter 15
+        // §15.2): which mode this camera serves. Isometric and
+        // top-down arrive with Issue 19.
+        UiContext.DropdownEdit mode = ui.dropdown(base + ".mode",
+                List.of("FIRST_PERSON", "THIRD_PERSON", "FREE"), camera.mode().name(),
+                new UiRect(content.x(), y, content.width(), ROW));
+        y += ROW;
+        if (mode.changed()) {
+            Camera after = new Camera(camera.projection(),
+                    camera.fovDegrees(), camera.orthoHalfHeight(), camera.near(), camera.far(),
+                    camera.isMain(), CameraMode.valueOf(mode.value()));
+            execute(state, new SetPropertyCommand(scene, entity, Camera.class, camera, after,
+                    "Set mode of " + scene.nameOf(entity)));
         }
         y = scalarRow(ui, base + ".fov", "FOV", camera.fovDegrees(), 0.5f, content, y, state,
                 new ScalarEdit() {
@@ -421,7 +436,7 @@ public final class DetailsPanel {
                     public void applyLive(float value) {
                         scene.addComponent(entity, new Camera(camera.projection(),
                                 clampFov(value), camera.orthoHalfHeight(), camera.near(),
-                                camera.far(), camera.isMain()));
+                                camera.far(), camera.isMain(), camera.mode()));
                     }
 
                     @Override
@@ -429,10 +444,10 @@ public final class DetailsPanel {
                         commitProperty(state, new SetPropertyCommand(scene, entity, Camera.class,
                                 new Camera(camera.projection(), clampFov(before),
                                         camera.orthoHalfHeight(), camera.near(), camera.far(),
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 new Camera(camera.projection(), clampFov(after),
                                         camera.orthoHalfHeight(), camera.near(), camera.far(),
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 "Set FOV of " + scene.nameOf(entity)), alreadyApplied);
                     }
                 });
@@ -443,7 +458,7 @@ public final class DetailsPanel {
                     public void applyLive(float value) {
                         scene.addComponent(entity, new Camera(camera.projection(),
                                 camera.fovDegrees(), Math.max(0.1f, value), camera.near(),
-                                camera.far(), camera.isMain()));
+                                camera.far(), camera.isMain(), camera.mode()));
                     }
 
                     @Override
@@ -451,10 +466,10 @@ public final class DetailsPanel {
                         commitProperty(state, new SetPropertyCommand(scene, entity, Camera.class,
                                 new Camera(camera.projection(), camera.fovDegrees(),
                                         Math.max(0.1f, before), camera.near(), camera.far(),
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 new Camera(camera.projection(), camera.fovDegrees(),
                                         Math.max(0.1f, after), camera.near(), camera.far(),
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 "Set ortho height of " + scene.nameOf(entity)), alreadyApplied);
                     }
                 });
@@ -464,7 +479,7 @@ public final class DetailsPanel {
                     public void applyLive(float value) {
                         scene.addComponent(entity, new Camera(camera.projection(),
                                 camera.fovDegrees(), camera.orthoHalfHeight(),
-                                Math.max(0.01f, value), camera.far(), camera.isMain()));
+                                Math.max(0.01f, value), camera.far(), camera.isMain(), camera.mode()));
                     }
 
                     @Override
@@ -474,10 +489,10 @@ public final class DetailsPanel {
                         commitProperty(state, new SetPropertyCommand(scene, entity, Camera.class,
                                 new Camera(camera.projection(), camera.fovDegrees(),
                                         camera.orthoHalfHeight(), before, camera.far(),
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 new Camera(camera.projection(), camera.fovDegrees(),
                                         camera.orthoHalfHeight(), after, camera.far(),
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 "Set near plane of " + scene.nameOf(entity)), alreadyApplied);
                     }
                 });
@@ -487,7 +502,7 @@ public final class DetailsPanel {
                     public void applyLive(float value) {
                         scene.addComponent(entity, new Camera(camera.projection(),
                                 camera.fovDegrees(), camera.orthoHalfHeight(), camera.near(),
-                                Math.max(camera.near() + 0.1f, value), camera.isMain()));
+                                Math.max(camera.near() + 0.1f, value), camera.isMain(), camera.mode()));
                     }
 
                     @Override
@@ -495,10 +510,10 @@ public final class DetailsPanel {
                         commitProperty(state, new SetPropertyCommand(scene, entity, Camera.class,
                                 new Camera(camera.projection(), camera.fovDegrees(),
                                         camera.orthoHalfHeight(), camera.near(), before,
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 new Camera(camera.projection(), camera.fovDegrees(),
                                         camera.orthoHalfHeight(), camera.near(), after,
-                                        camera.isMain()),
+                                        camera.isMain(), camera.mode()),
                                 "Set far plane of " + scene.nameOf(entity)), alreadyApplied);
                     }
                 });
@@ -515,13 +530,13 @@ public final class DetailsPanel {
                     commands.add(new SetPropertyCommand(scene, other, Camera.class, otherCamera,
                             new Camera(otherCamera.projection(), otherCamera.fovDegrees(),
                                     otherCamera.orthoHalfHeight(), otherCamera.near(),
-                                    otherCamera.far(), false),
+                                    otherCamera.far(), false, otherCamera.mode()),
                             "Unset main camera of " + scene.nameOf(other)));
                 }
             }
             commands.add(new SetPropertyCommand(scene, entity, Camera.class, camera,
                     new Camera(camera.projection(), camera.fovDegrees(), camera.orthoHalfHeight(),
-                            camera.near(), camera.far(), main),
+                            camera.near(), camera.far(), main, camera.mode()),
                     "Set main camera to " + scene.nameOf(entity)));
             execute(state, new CompositeCommand(commands,
                     "Set main camera to " + scene.nameOf(entity)));

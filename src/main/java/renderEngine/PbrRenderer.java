@@ -299,15 +299,28 @@ public final class PbrRenderer {
         // override applies to the game camera only — the editor
         // passes its own camera to the overload below, and the
         // setting must not move the editor's view.
+        camera = applyFieldOfViewOverride(camera, aspect);
+        render(scene, context, camera, aspect);
+    }
+
+    /**
+     * Applies the field-of-view override (Chapter 07 §7.5) to a
+     * caller-supplied game camera: the camera director's
+     * resolved camera is a game camera too, so the setting
+     * must move it exactly as it moves the scene-resolved one.
+     * The editor's own camera never passes through here.
+     */
+    public CameraSystem.ResolvedCamera applyFieldOfViewOverride(
+            CameraSystem.ResolvedCamera camera, float aspect) {
         if (fieldOfViewOverride != null
                 && camera.camera().projection() == Camera.Projection.PERSPECTIVE) {
             Camera overridden = new Camera(camera.camera().projection(), fieldOfViewOverride,
                     camera.camera().orthoHalfHeight(), camera.camera().near(),
-                    camera.camera().far(), camera.camera().isMain());
-            camera = new CameraSystem.ResolvedCamera(overridden, camera.view(),
+                    camera.camera().far(), camera.camera().isMain(), camera.camera().mode());
+            return new CameraSystem.ResolvedCamera(overridden, camera.view(),
                     overridden.projectionMatrix(aspect));
         }
-        render(scene, context, camera, aspect);
+        return camera;
     }
 
     /**

@@ -13,7 +13,8 @@
           "orthoHalfHeight": 5,
           "near": 0.1,
           "far": 100,
-          "isMain": true
+          "isMain": true,
+          "mode": "first_person"
         },
         "Transform": {
           "position": [0, 1.8, 7],

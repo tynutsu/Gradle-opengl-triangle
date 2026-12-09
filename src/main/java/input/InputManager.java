@@ -88,6 +88,8 @@ public final class InputManager {
     private float rumbleRemainingSeconds;
     /** The raw edges of the last update, for the rebind capture (which needs any key, not an action). */
     private Set<Integer> rawKeysPressed = Set.of();
+    /** The raw keys held down at the last update (the free camera's Q/E fly keys read this). */
+    private Set<Integer> rawKeysDown = Set.of();
     private Set<Integer> rawMouseButtonsPressed = Set.of();
     private Set<GamepadButton> rawGamepadButtonsPressed = Set.of();
     private Vec2 rawMouseDelta = Vec2.ZERO;
@@ -235,6 +237,11 @@ public final class InputManager {
         return rawKeysPressed;
     }
 
+    /** The GLFW key codes held down at the last update (any key — the free camera's fly keys read this). */
+    public Set<Integer> rawKeysDown() {
+        return rawKeysDown;
+    }
+
     /** The mouse buttons pressed this frame (the rebind capture reads this). */
     public Set<Integer> rawMouseButtonsPressed() {
         return rawMouseButtonsPressed;
@@ -319,6 +326,7 @@ public final class InputManager {
         rumbleRemainingSeconds = Math.max(0, rumbleRemainingSeconds - deltaSeconds);
         scrollDelta = frame.scrollDelta();
         rawKeysPressed = frame.keysPressed();
+        rawKeysDown = frame.keysDown();
         rawMouseButtonsPressed = frame.mouseButtonsPressed();
         rawMouseDelta = frame.mouseDelta();
 

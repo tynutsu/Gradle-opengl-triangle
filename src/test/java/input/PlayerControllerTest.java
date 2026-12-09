@@ -107,6 +107,37 @@ public class PlayerControllerTest {
     }
 
     @Test
+    void updateLookTurnsWithoutMoving(@TempDir Path temp) {
+        // The director's split (Chapter 15 §15.4a): look stays
+        // live while blending, movement does not — so look alone
+        // must turn the view and never move the feet.
+        FakeInputSource source = new FakeInputSource();
+        InputManager input = manager(source, temp.resolve("calibration.json"));
+        PlayerController controller = controllerAtOrigin();
+        source.setMouseDelta(100, -100);
+        input.update(DT);
+        controller.updateLook(input.lookDelta());
+        assertEquals(-0.22f, controller.yawRadians(), 1e-3f);
+        assertEquals(0.22f, controller.pitchRadians(), 1e-3f);
+        assertEquals(new Vec3(0, PlayerController.EYE_HEIGHT, 0), controller.position());
+    }
+
+    @Test
+    void updateMovementMovesWithoutTurning(@TempDir Path temp) {
+        FakeInputSource source = new FakeInputSource();
+        InputManager input = manager(source, temp.resolve("calibration.json"));
+        PlayerController controller = controllerAtOrigin();
+        source.pressKey(GLFW_KEY_W);
+        for (int i = 0; i < 60; i++) {
+            input.update(DT);
+            controller.updateMovement(input, DT, null);
+        }
+        assertEquals(0, controller.yawRadians(), EPSILON);
+        assertEquals(0, controller.pitchRadians(), EPSILON);
+        assertEquals(-4f, controller.position().z(), 0.01f);
+    }
+
+    @Test
     void jumpRisesAndLands(@TempDir Path temp) {
         FakeInputSource source = new FakeInputSource();
         InputManager input = manager(source, temp.resolve("calibration.json"));

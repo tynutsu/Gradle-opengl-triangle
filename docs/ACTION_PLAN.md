@@ -1236,16 +1236,16 @@ If an item is not listed, it is out of scope.
 
 ### Tasks / Checklist
 
-- [ ] Implement `CameraMode` and `CameraDirector`
-- [ ] Implement the first-person controller
-- [ ] Implement third-person and free modes
-- [ ] Document the `isMain` clarification
+- [x] Implement `CameraMode` and `CameraDirector`
+- [x] Implement the first-person controller
+- [x] Implement third-person and free modes
+- [x] Document the `isMain` clarification
 
 ### Acceptance Criteria
 
-- [ ] *Lantern Hall* completes in first-person (scripted playthrough), with the same level, scripts and assets as isometric
-- [ ] Mode switch never crashes or loses the player
-- [ ] All previous tests still pass
+- [x] *Lantern Hall* completes in first-person (scripted playthrough), with the same level, scripts and assets as isometric
+- [x] Mode switch never crashes or loses the player
+- [x] All previous tests still pass
 
 ### Definition of Done
 

@@ -37,6 +37,16 @@ import org.slf4j.LoggerFactory;
  * sits at the origin with the identity rotation. A stale cache
  * is a caller bug, not a camera bug — the same contract the
  * renderer already relies on for every entity.</p>
+ *
+ * <p>Mode selection is not this system's job: any number of
+ * {@code isMain=false} cameras may exist, each with its own
+ * {@link CameraMode}, and the {@code CameraDirector} (input
+ * package) chooses between them by mode and resolves the frame
+ * through the active controller's pose (Issue 18, Chapter 15
+ * §15.4a). This system stays the single-camera rule — the
+ * main camera, or the documented fallback — so a caller that
+ * does not use a director still renders exactly what it did
+ * before.</p>
  */
 public final class CameraSystem {
 

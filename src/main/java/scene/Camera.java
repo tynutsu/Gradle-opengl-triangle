@@ -23,6 +23,16 @@ import java.util.Objects;
  * rendering nothing. Two main cameras is a load-time error:
  * the loader cannot guess which view the author meant.</p>
  *
+ * <p>Clarification (Issue 18, Chapter 15 §15.4a): exactly one
+ * camera may have {@code isMain = true}, and any number of
+ * cameras may have {@code isMain = false}. The non-main cameras
+ * are the mode cameras: each carries a {@link CameraMode}, and
+ * the {@code CameraDirector} (input package) chooses between
+ * them by mode — a level can start first-person and switch to
+ * third-person for a cutscene, and the switch is data, not a
+ * reload. A camera with no mode in the scene file is
+ * first-person.</p>
+ *
  * <p>{@code near} must be greater than 0 — a near plane at or
  * behind the camera makes the projection matrix undefined. A
  * non-positive near (or a near not less than far) is clamped at
@@ -71,15 +81,22 @@ public final class Camera implements Component {
     private final float near;
     private final float far;
     private final boolean isMain;
+    private final CameraMode mode;
 
-    /** A main perspective camera with the defaults. */
+    /** A main perspective camera with the defaults, in first-person mode. */
     public Camera() {
         this(Projection.PERSPECTIVE, DEFAULT_FOV_DEGREES, DEFAULT_ORTHO_HALF_HEIGHT,
-                DEFAULT_NEAR, DEFAULT_FAR, true);
+                DEFAULT_NEAR, DEFAULT_FAR, true, CameraMode.FIRST_PERSON);
+    }
+
+    /** A camera in first-person mode (Chapter 15 §15.2: the mode is a property of the camera entity). */
+    public Camera(Projection projection, float fovDegrees, float orthoHalfHeight,
+                  float near, float far, boolean isMain) {
+        this(projection, fovDegrees, orthoHalfHeight, near, far, isMain, CameraMode.FIRST_PERSON);
     }
 
     public Camera(Projection projection, float fovDegrees, float orthoHalfHeight,
-                  float near, float far, boolean isMain) {
+                  float near, float far, boolean isMain, CameraMode mode) {
         this.projection = Objects.requireNonNull(projection, "projection");
         this.fovDegrees = fovDegrees;
         this.orthoHalfHeight = orthoHalfHeight;
@@ -90,6 +107,7 @@ public final class Camera implements Component {
         this.near = near <= 0 ? DEFAULT_NEAR : near;
         this.far = far <= this.near ? DEFAULT_FAR : far;
         this.isMain = isMain;
+        this.mode = Objects.requireNonNull(mode, "mode");
     }
 
     public Projection projection() {
@@ -116,6 +134,11 @@ public final class Camera implements Component {
 
     public boolean isMain() {
         return isMain;
+    }
+
+    /** The mode this camera serves (Chapter 15 §15.2). */
+    public CameraMode mode() {
+        return mode;
     }
 
     /**
@@ -147,18 +170,19 @@ public final class Camera implements Component {
                 && Float.compare(orthoHalfHeight, camera.orthoHalfHeight) == 0
                 && Float.compare(near, camera.near) == 0
                 && Float.compare(far, camera.far) == 0
-                && isMain == camera.isMain;
+                && isMain == camera.isMain
+                && mode == camera.mode;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(projection, fovDegrees, orthoHalfHeight, near, far, isMain);
+        return Objects.hash(projection, fovDegrees, orthoHalfHeight, near, far, isMain, mode);
     }
 
     @Override
     public String toString() {
         return "Camera{projection=" + projection + ", fovDegrees=" + fovDegrees
                 + ", orthoHalfHeight=" + orthoHalfHeight + ", near=" + near
-                + ", far=" + far + ", isMain=" + isMain + "}";
+                + ", far=" + far + ", isMain=" + isMain + ", mode=" + mode + "}";
     }
 }

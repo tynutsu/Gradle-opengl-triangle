@@ -89,4 +89,54 @@ class CameraSerializerTest {
                 """;
         assertThrows(SceneLoadException.class, () -> new SceneSerializer().fromJson(json));
     }
+
+    @Test
+    void modeRoundTripsThroughJson() throws Exception {
+        Scene scene = new Scene("Mode Round Trip");
+        Entity cameraEntity = scene.createEntity("Third Person Camera");
+        scene.addComponent(cameraEntity, new Transform(new Vec3(0, 1.6f, 5), Vec3.ZERO, Vec3.ONE));
+        scene.addComponent(cameraEntity, new Camera(Camera.Projection.PERSPECTIVE, 60, 5, 0.1f, 100, false,
+                CameraMode.THIRD_PERSON));
+
+        SceneSerializer serializer = new SceneSerializer();
+        Scene loaded = serializer.fromJson(serializer.toJson(scene));
+
+        Camera loadedCamera = loaded.getComponent(loaded.getEntity(1), Camera.class);
+        assertEquals(CameraMode.THIRD_PERSON, loadedCamera.mode());
+    }
+
+    @Test
+    void missingModeDefaultsToFirstPerson() throws Exception {
+        String json = """
+                {
+                  "format": "engine-scene",
+                  "formatVersion": 1,
+                  "name": "No Mode",
+                  "entities": [
+                    {"id": 1, "name": "A", "components": {"Camera": {"isMain": true}}}
+                  ]
+                }
+                """;
+        Scene loaded = new SceneSerializer().fromJson(json);
+        Camera camera = loaded.getComponent(loaded.getEntity(1), Camera.class);
+        assertEquals(CameraMode.FIRST_PERSON, camera.mode());
+    }
+
+    @Test
+    void unknownModeIsRejected() {
+        String json = """
+                {
+                  "format": "engine-scene",
+                  "formatVersion": 1,
+                  "name": "Bad Mode",
+                  "entities": [
+                    {"id": 1, "name": "A", "components": {"Camera": {"mode": "isometric"}}}
+                  ]
+                }
+                """;
+        // Isometric is Issue 19's mode: a scene naming it loads
+        // only once this build knows it, never as a silent
+        // first-person.
+        assertThrows(SceneLoadException.class, () -> new SceneSerializer().fromJson(json));
+    }
 }
