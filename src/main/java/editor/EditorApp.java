@@ -237,6 +237,12 @@ public final class EditorApp {
         // mesh reads against it, where the game's light sky
         // swallowed the white triangle. The game keeps its sky.
         renderer.setSkyColours(EDITOR_SKY_ZENITH, EDITOR_SKY_HORIZON);
+        // Phase 14 (Issue 19): the editor owns a cutaway
+        // (Chapter 15 §15.6) for the viewport — the X-ray
+        // toggle drives it, and the renderer reads the
+        // opacities from it. While playing, the game director
+        // owns the cutaway instead, so this one is off.
+        renderer.setCutawaySystem(state.cutawaySystem);
         renderer.preload(scene);
         // Phase 6 (Issue 16): the video settings apply to the
         // editor's renderer too (§7.10) — the editor renders
@@ -361,6 +367,14 @@ public final class EditorApp {
                     : state.playerController.driveEntity() != null
                             ? state.playerController.camera(aspect)
                             : PlayMode.gameCamera(state.scene, aspect);
+            // Cutaway (Chapter 15 §15.6): the X-ray toggle
+            // fades roofs and camera-side walls in the
+            // viewport, so the designer sees the interior. While playing, the game director owns
+            // the cutaway, so the editor's is off and every
+            // opacity fades back to fully visible.
+            state.cutawaySystem.setXray(state.xrayCutaway);
+            state.cutawaySystem.update(state.scene, camera.position(), camera.target(), camera.target(),
+                    state.playMode.isEditing() && state.xrayCutaway, dtSeconds);
             renderer.render(state.scene, currentContext, frameCamera, aspect);
             uiRenderer.render(drawList, framebufferWidth, framebufferHeight);
             currentContext.swapBuffers();
@@ -1326,11 +1340,15 @@ public final class EditorApp {
      * runs the action when clicked. Returns the x after the
      * button (2 px gap).
      *
-     * <p>Padding is 6 px a side, not the panel's 8: at 1024 px
-     * wide the fifteen toolbar controls only just fit, and 8 px
-     * pushed the last one (Controls) off the window.
+     * <p>Padding is 5 px a side, not the panel's 8: at 1024 px
+     * wide the toolbar controls only just fit, and 8 px pushed
+     * the last one (Controls) off the window. It was 6 px for
+     * fifteen controls; the sixteenth (the X-ray toggle,
+     * Chapter 15 §15.6c) needs 5 px, or Controls runs 22 px
+     * past the window — the padding is the largest value that
+     * fits every control, and it drops when a control is added.
      */
-    private static final float TOOLBAR_BUTTON_PADDING = 6;
+    private static final float TOOLBAR_BUTTON_PADDING = 5;
 
     private static float toolbarButton(UiContext ui, String id, String label, String tooltip,
                                        float x, float y, Runnable action) {
@@ -1453,6 +1471,18 @@ public final class EditorApp {
                 new UiRect(x, y, 170, UiContext.ROW_HEIGHT));
         camera.setSpeed(speed);
         x += 170 + 2;
+        // X-ray (Chapter 15 §15.6c): hides roofs and
+        // camera-side walls in the viewport, so the designer
+        // sees inside a roofed room. The label is short on
+        // purpose — at 1024 px wide the toolbar only just
+        // fits, and "Show interior" pushed the last button
+        // off the window.
+        x = toolbarToggleButton(ui, "xray", "X-ray",
+                "X-ray - hide roofs and camera-side walls so the room reads in the viewport",
+                x, y, state.xrayCutaway, () -> {
+                    state.xrayCutaway = !state.xrayCutaway;
+                    state.status = state.xrayCutaway ? "X-ray on" : "X-ray off";
+                });
         x = toolbarSeparator(ui, x, y);
         x = toolbarButton(ui, "undo", "Undo", "Undo (Ctrl-Z)",
                 x, y, () -> undo(state, selection));
@@ -2166,6 +2196,10 @@ public final class EditorApp {
         audio.FootstepPlayer footstepPlayer;
         /** The HUD prompt (Chapter 06): "Press E — Interact", remap-aware. */
         input.HudPrompt hudPrompt;
+        /** The X-ray toggle (Chapter 15 §15.6c): hides roofs and camera-side walls. */
+        boolean xrayCutaway;
+        /** The cutaway system for the viewport (Chapter 15 §15.6): the renderer reads the opacities from it. */
+        final scene.CutawaySystem cutawaySystem = new scene.CutawaySystem();
         /** True while the Controls panel is open over the viewport. */
         boolean showControls;
         /** The remapping session (Chapter 06 §6.6): the action being rebound, or null. */

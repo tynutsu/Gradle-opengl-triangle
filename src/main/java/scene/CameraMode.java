@@ -7,10 +7,10 @@ package scene;
  * {@code CameraDirector} (input package) chooses between the
  * scene's cameras by mode.
  *
- * <p>Issue 18 owns the first three modes. Isometric and top-down
- * arrive with Issue 19 (GitHub #24) and extend this enum then;
- * a scene file naming a mode this build does not know is a
- * load error, not a silent fallback (SceneSerializer).</p>
+ * <p>Issue 18 owns the first three modes. Isometric and
+ * top-down arrive with Issue 19 (GitHub #24); a scene file
+ * naming a mode this build does not know is a load error,
+ * not a silent fallback (SceneSerializer).</p>
  */
 public enum CameraMode {
 
@@ -19,7 +19,11 @@ public enum CameraMode {
     /** Third-person: behind and above the player, shoulder offset (Chapter 15 §15.5). */
     THIRD_PERSON("third_person"),
     /** Free: the editor / spectator fly camera (Chapter 15 §15.5). */
-    FREE("free");
+    FREE("free"),
+    /** Isometric: orthographic, yaw 45°, pitch 35.264° (Chapter 15 §15.4). */
+    ISOMETRIC("isometric"),
+    /** Top-down: orthographic, pitch 90° (Chapter 15 §15.5). */
+    TOP_DOWN("top_down");
 
     private final String id;
 

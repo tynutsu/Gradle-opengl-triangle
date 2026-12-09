@@ -130,13 +130,34 @@ class CameraSerializerTest {
                   "formatVersion": 1,
                   "name": "Bad Mode",
                   "entities": [
-                    {"id": 1, "name": "A", "components": {"Camera": {"mode": "isometric"}}}
+                    {"id": 1, "name": "A", "components": {"Camera": {"mode": "side_scroller"}}}
                   ]
                 }
                 """;
-        // Isometric is Issue 19's mode: a scene naming it loads
-        // only once this build knows it, never as a silent
-        // first-person.
+        // A mode this build does not know is a load error, never
+        // a silent first-person. "isometric" used to be the
+        // unknown mode here; Issue 19 knows it now.
         assertThrows(SceneLoadException.class, () -> new SceneSerializer().fromJson(json));
+    }
+
+    @Test
+    void isometricAndTopDownModesRoundTripThroughJson() throws Exception {
+        Scene scene = new Scene("Ortho Modes Round Trip");
+        Entity iso = scene.createEntity("Isometric Camera");
+        scene.addComponent(iso, new Transform(new Vec3(0, 1.6f, 5), Vec3.ZERO, Vec3.ONE));
+        scene.addComponent(iso, new Camera(Camera.Projection.ORTHOGRAPHIC, 60, 10, 0.1f, 100, false,
+                CameraMode.ISOMETRIC));
+        Entity top = scene.createEntity("Top Down Camera");
+        scene.addComponent(top, new Transform(new Vec3(0, 1.6f, 5), Vec3.ZERO, Vec3.ONE));
+        scene.addComponent(top, new Camera(Camera.Projection.ORTHOGRAPHIC, 60, 10, 0.1f, 100, false,
+                CameraMode.TOP_DOWN));
+
+        SceneSerializer serializer = new SceneSerializer();
+        Scene loaded = serializer.fromJson(serializer.toJson(scene));
+
+        assertEquals(CameraMode.ISOMETRIC,
+                loaded.getComponent(loaded.getEntity(1), Camera.class).mode());
+        assertEquals(CameraMode.TOP_DOWN,
+                loaded.getComponent(loaded.getEntity(2), Camera.class).mode());
     }
 }

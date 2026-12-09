@@ -417,10 +417,11 @@ public final class DetailsPanel {
                     "Set projection of " + scene.nameOf(entity)));
         }
         // The mode is a property of the camera entity (Chapter 15
-        // §15.2): which mode this camera serves. Isometric and
-        // top-down arrive with Issue 19.
+        // §15.2): which mode this camera serves. All five modes
+        // are offered; the director chooses between the scene's
+        // cameras by mode.
         UiContext.DropdownEdit mode = ui.dropdown(base + ".mode",
-                List.of("FIRST_PERSON", "THIRD_PERSON", "FREE"), camera.mode().name(),
+                List.of("FIRST_PERSON", "THIRD_PERSON", "FREE", "ISOMETRIC", "TOP_DOWN"), camera.mode().name(),
                 new UiRect(content.x(), y, content.width(), ROW));
         y += ROW;
         if (mode.changed()) {

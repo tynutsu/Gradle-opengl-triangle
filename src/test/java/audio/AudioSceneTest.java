@@ -96,7 +96,10 @@ public class AudioSceneTest {
         Scene scene = SERIALIZER.load(sceneFile);
         assertEquals("Lantern Hall — Audio", scene.name());
         assertEquals("hall", scene.audioReverbPreset());
-        assertEquals(9, scene.entityCount());
+        // Nine entities from the audio phase, plus the
+        // isometric camera (Chapter 15 §15.8: the hall carries
+        // a first-person camera and an isometric one).
+        assertEquals(10, scene.entityCount());
         // Three lantern hums, the door creak and the shadow drone.
         assertEquals(5, scene.entitiesWith(AudioSource.class).size());
         // The shipped scene file is in canonical form (the

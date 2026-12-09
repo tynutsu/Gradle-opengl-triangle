@@ -77,7 +77,9 @@ public interface InputSource {
             /** True when the window lost focus since the last poll. */
             boolean focusLost,
             /** True when the window gained focus since the last poll. */
-            boolean focusGained) {
+            boolean focusGained,
+            /** The cursor position in window pixels, y-down (0, 0 is the top-left corner). */
+            Vec2 cursorPosition) {
     }
 
     /** Drains the queued events and returns one frame of raw input. */

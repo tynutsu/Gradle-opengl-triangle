@@ -4,6 +4,7 @@ import input.ActionMap;
 import input.HudPrompt;
 import input.InputAction;
 import input.KeyNames;
+import scene.CameraMode;
 
 /**
  * The in-game HUD (Chapter 08 §8.3, Issue 17): lantern icons,
@@ -49,11 +50,14 @@ public final class Hud {
      * Draws one HUD frame. {@code actionMap} and
      * {@code keyNames} feed the controls reminder and the
      * prompt; either may be null, in which case that line is
-     * skipped rather than guessed.
+     * skipped rather than guessed. {@code mode} is the camera
+     * mode the prompt reads (Chapter 15 §15.4): in isometric
+     * and top-down the interaction prompt is "Click to
+     * interact", in free mode there is no prompt line at all.
      */
     public static void build(UiContext ui, GameSession session, HudPrompt prompt,
                              I18n i18n, ActionMap actionMap, KeyNames keyNames,
-                             float width, float height) {
+                             CameraMode mode, float width, float height) {
         if (session == null || !session.hudVisible()) {
             return;
         }
@@ -94,12 +98,16 @@ public final class Hud {
         ui.fill(new UiRect(width / 2 - 2, height / 2 - 2, 4, 4), UiContext.TEXT);
         // Interaction prompt, bottom-centre — only when the
         // session names an action, and only when a prompt
-        // reader was supplied. Remap-aware by construction.
+        // reader was supplied. Remap-aware by construction,
+        // and mode-aware: free mode has no interaction, so
+        // the prompt is null and no line is drawn.
         if (session.promptAction() != null && prompt != null) {
-            String promptText = prompt.promptFor(session.promptAction());
-            float promptWidth = ui.textWidth(promptText, UiContext.TEXT_SIZE);
-            chipLabel(ui, promptText, (width - promptWidth) / 2, height - 64,
-                    UiContext.TEXT_SIZE, UiContext.TEXT);
+            String promptText = prompt.promptFor(session.promptAction(), mode);
+            if (promptText != null) {
+                float promptWidth = ui.textWidth(promptText, UiContext.TEXT_SIZE);
+                chipLabel(ui, promptText, (width - promptWidth) / 2, height - 64,
+                        UiContext.TEXT_SIZE, UiContext.TEXT);
+            }
         }
         // Transient message, centre.
         if (session.transientMessage() != null) {

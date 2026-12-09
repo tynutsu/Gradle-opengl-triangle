@@ -72,9 +72,9 @@ class LightingMathTest {
 
     @Test
     void opaqueDrawsSortNearToFar() {
-        PbrRenderer.DrawItem near = new PbrRenderer.DrawItem(1, Material.WHITE, Mat4.IDENTITY, 1);
-        PbrRenderer.DrawItem far = new PbrRenderer.DrawItem(2, Material.WHITE, Mat4.IDENTITY, 9);
-        PbrRenderer.DrawItem middle = new PbrRenderer.DrawItem(3, Material.WHITE, Mat4.IDENTITY, 4);
+        PbrRenderer.DrawItem near = new PbrRenderer.DrawItem(1, Material.WHITE, Mat4.IDENTITY, 1, 1.0f);
+        PbrRenderer.DrawItem far = new PbrRenderer.DrawItem(2, Material.WHITE, Mat4.IDENTITY, 9, 1.0f);
+        PbrRenderer.DrawItem middle = new PbrRenderer.DrawItem(3, Material.WHITE, Mat4.IDENTITY, 4, 1.0f);
         List<PbrRenderer.DrawItem> items = new ArrayList<>(List.of(far, near, middle));
 
         PbrRenderer.sortOpaque(items);

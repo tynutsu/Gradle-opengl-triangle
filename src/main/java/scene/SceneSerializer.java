@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -224,6 +225,9 @@ public final class SceneSerializer {
             if (parsedEntity.audioSource != null) {
                 scene.addComponent(entity, parsedEntity.audioSource);
             }
+            if (parsedEntity.tags != null) {
+                scene.addComponent(entity, parsedEntity.tags);
+            }
             for (Map.Entry<String, JsonNode> unknown : parsedEntity.unknownComponents.entrySet()) {
                 scene.addUnknownComponent(entity, unknown.getKey(), unknown.getValue());
             }
@@ -406,6 +410,10 @@ public final class SceneSerializer {
         if (audioSource != null) {
             components.put("AudioSource", audioSourceNode(audioSource));
         }
+        Tags tags = scene.getComponent(entity, Tags.class);
+        if (tags != null) {
+            components.put("Tags", tagsNode(tags));
+        }
         for (Map.Entry<String, JsonNode> unknown : scene.unknownComponents(entity).entrySet()) {
             components.put(unknown.getKey(), unknown.getValue());
         }
@@ -489,12 +497,13 @@ public final class SceneSerializer {
         private final SpriteRenderer spriteRenderer;
         private final TextRenderer textRenderer;
         private final AudioSource audioSource;
+        private final Tags tags;
         private final Map<String, JsonNode> unknownComponents;
 
         private ParsedEntity(long id, String name, Transform transform, MeshRenderer meshRenderer,
                              Camera camera, Light light, Parent parent, IrradianceProbe irradianceProbe,
                              SpriteRenderer spriteRenderer, TextRenderer textRenderer,
-                             AudioSource audioSource, Map<String, JsonNode> unknownComponents) {
+                             AudioSource audioSource, Tags tags, Map<String, JsonNode> unknownComponents) {
             this.id = id;
             this.name = name;
             this.transform = transform;
@@ -506,6 +515,7 @@ public final class SceneSerializer {
             this.spriteRenderer = spriteRenderer;
             this.textRenderer = textRenderer;
             this.audioSource = audioSource;
+            this.tags = tags;
             this.unknownComponents = unknownComponents;
         }
     }
@@ -547,6 +557,7 @@ public final class SceneSerializer {
         SpriteRenderer spriteRenderer = null;
         TextRenderer textRenderer = null;
         AudioSource audioSource = null;
+        Tags tags = null;
         Map<String, JsonNode> unknownComponents = new LinkedHashMap<>();
         JsonNode componentsNode = node.get("components");
         if (componentsNode != null && !componentsNode.isNull()) {
@@ -568,6 +579,7 @@ public final class SceneSerializer {
                     case "SpriteRenderer" -> spriteRenderer = parseSpriteRenderer(data, name, id);
                     case "TextRenderer" -> textRenderer = parseTextRenderer(data, name, id);
                     case "AudioSource" -> audioSource = parseAudioSource(data, name, id);
+                    case "Tags" -> tags = parseTags(data, name, id);
                     case "Name" -> {
                         // The name lives on the entity itself ("name"
                         // field), not in components; a Name entry in
@@ -584,7 +596,7 @@ public final class SceneSerializer {
             }
         }
         return new ParsedEntity(id, name, transform, meshRenderer, camera, light, parent,
-                irradianceProbe, spriteRenderer, textRenderer, audioSource, unknownComponents);
+                irradianceProbe, spriteRenderer, textRenderer, audioSource, tags, unknownComponents);
     }
 
     private SpriteRenderer parseSpriteRenderer(JsonNode data, String entityName, long entityId)
@@ -666,6 +678,34 @@ public final class SceneSerializer {
         } catch (IllegalArgumentException e) {
             throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
                     + "): invalid AudioSource: " + e.getMessage(), null);
+        }
+    }
+
+    private Tags parseTags(JsonNode data, String entityName, long entityId)
+            throws SceneLoadException {
+        if (!data.isObject()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"Tags\" must be an object", null);
+        }
+        warnUnknownFields(data, entityName, entityId, "Tags", Set.of("tags"));
+        JsonNode tagsNode = data.get("tags");
+        if (tagsNode == null || !tagsNode.isArray()) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): \"Tags\" needs a \"tags\" array", null);
+        }
+        Set<String> tags = new LinkedHashSet<>();
+        for (JsonNode tag : tagsNode) {
+            if (!tag.isTextual() || tag.asText().isBlank()) {
+                throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                        + "): every tag must be a non-blank string", null);
+            }
+            tags.add(tag.asText());
+        }
+        try {
+            return new Tags(tags);
+        } catch (IllegalArgumentException e) {
+            throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
+                    + "): invalid Tags: " + e.getMessage(), null);
         }
     }
 
@@ -852,8 +892,8 @@ public final class SceneSerializer {
             mode = CameraMode.fromId(modeText.toLowerCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new SceneLoadException("Entity '" + entityName + "' (id " + entityId
-                    + "): Camera \"mode\" must be \"first_person\", \"third_person\" or \"free\", found: "
-                    + modeText, null);
+                    + "): Camera \"mode\" must be \"first_person\", \"third_person\", \"free\", "
+                    + "\"isometric\" or \"top_down\", found: " + modeText, null);
         }
         return new Camera(projection, fovDegrees, orthoHalfHeight, near, far, isMain, mode);
     }
@@ -1102,6 +1142,16 @@ public final class SceneSerializer {
         node.put("far", camera.far());
         node.put("isMain", camera.isMain());
         node.put("mode", camera.mode().id());
+        return node;
+    }
+
+    /** Tags as JSON: {@code {"tags": ["roof"]}} — in the order the tags were given. */
+    private ObjectNode tagsNode(Tags tags) {
+        ObjectNode node = MAPPER.createObjectNode();
+        ArrayNode array = node.putArray("tags");
+        for (String tag : tags.tags()) {
+            array.add(tag);
+        }
         return node;
     }
 

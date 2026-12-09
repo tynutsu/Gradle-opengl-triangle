@@ -24,6 +24,7 @@ import input.KeyNameProviders;
 import renderEngine.PbrRenderer;
 import renderEngine.TestGlContext;
 import renderEngine.UiRenderer;
+import scene.CameraMode;
 import scene.Scene;
 import scene.SceneSerializer;
 import video.VideoSettings;
@@ -168,7 +169,8 @@ public class UiGameVisualTest {
                             Paths.get("config", "default-bindings.json"));
                     HudPrompt prompt = new HudPrompt(map, KeyNameProviders.qwerty());
                     Hud.build(ui, session, prompt, i18n, map,
-                            KeyNameProviders.qwerty(), logicalWidth, logicalHeight);
+                            KeyNameProviders.qwerty(), CameraMode.FIRST_PERSON,
+                            logicalWidth, logicalHeight);
                 }
             }
             UiDrawList drawList = ui.endFrame();

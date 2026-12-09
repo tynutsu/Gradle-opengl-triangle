@@ -2,7 +2,6 @@ package input;
 
 import scene.Aabb;
 import scene.CameraPose;
-import scene.Mat4;
 import scene.MeshRenderer;
 import scene.Ray;
 import scene.Scene;
@@ -155,32 +154,8 @@ public final class ThirdPersonCameraController implements CameraController {
             if (transform == null) {
                 continue;
             }
-            occluders.add(worldUnitCube(transform.worldMatrix()));
+            occluders.add(Aabb.fromWorldUnitCube(transform.worldMatrix()));
         }
         return occluders;
-    }
-
-    /** The unit cube [-0.5, 0.5]^3 run through a world matrix, as a world-space box. */
-    static Aabb worldUnitCube(Mat4 world) {
-        float minX = Float.MAX_VALUE;
-        float minY = Float.MAX_VALUE;
-        float minZ = Float.MAX_VALUE;
-        float maxX = -Float.MAX_VALUE;
-        float maxY = -Float.MAX_VALUE;
-        float maxZ = -Float.MAX_VALUE;
-        for (int corner = 0; corner < 8; corner++) {
-            Vec3 point = new Vec3(
-                    (corner & 1) == 0 ? -0.5f : 0.5f,
-                    (corner & 2) == 0 ? -0.5f : 0.5f,
-                    (corner & 4) == 0 ? -0.5f : 0.5f);
-            Vec3 worldPoint = world.transformPoint(point);
-            minX = Math.min(minX, worldPoint.x());
-            minY = Math.min(minY, worldPoint.y());
-            minZ = Math.min(minZ, worldPoint.z());
-            maxX = Math.max(maxX, worldPoint.x());
-            maxY = Math.max(maxY, worldPoint.y());
-            maxZ = Math.max(maxZ, worldPoint.z());
-        }
-        return new Aabb(new Vec3(minX, minY, minZ), new Vec3(maxX, maxY, maxZ));
     }
 }

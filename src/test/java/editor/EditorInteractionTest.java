@@ -409,8 +409,8 @@ public class EditorInteractionTest {
     @Test
     void toolbarPlayPauseAndStopButtons() {
         Harness harness = new Harness(sceneWithCube(), Path.of("interaction.scene.json"));
-        // Play, last in the toolbar (871, 8, 44, 24).
-        harness.click(893, 20);
+        // Play, last in the toolbar (899, 8, 42, 24).
+        harness.click(920, 20);
         assertTrue(harness.state.playMode.isPlaying());
         // Pause, first in the playing toolbar (8, 8, 52, 24).
         harness.click(34, 20);
@@ -427,7 +427,7 @@ public class EditorInteractionTest {
         Scene scene = sceneWithCube();
         String before = new SceneSerializer().toJson(scene);
         Harness harness = new Harness(scene, Path.of("interaction.scene.json"));
-        harness.click(893, 20);
+        harness.click(920, 20);
         assertTrue(harness.state.playMode.isPlaying());
         scene.getComponent(scene.getEntity(1), Transform.class).setPosition(new Vec3(5, 0, -3));
         harness.click(84, 20);
